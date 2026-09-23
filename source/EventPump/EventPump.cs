@@ -23,11 +23,16 @@ public static class EventPump
     public static IDisposable Subscribe(string pattern, Action<EventMessage> handler) => Get().Subscribe(pattern, handler);
     public static void Shutdown()
     {
-        lock (Sync) { instance?.Dispose(); instance = null; configuration = null; }
+        lock (Sync) 
+        { 
+            instance?.Dispose(); instance = null; 
+            configuration = null; 
+        }
     }
     private static Pump Get()
     {
-        lock (Sync) return instance ??= new Pump(configuration ?? new EventPumpOptions());
+        lock (Sync) 
+            return instance ??= new Pump(configuration ?? new EventPumpOptions());
     }
 }
 
@@ -37,7 +42,7 @@ internal sealed class Pump : IDisposable
     private readonly object gate = new();
     private readonly List<Subscription> subscriptions = new();
     private readonly RemotePump? remote;
-    private bool disposed;
+    private bool isDisposed;
     public EventPumpDiagnostics Diagnostics { get; }
     public Pump(EventPumpOptions options)
     {
@@ -47,26 +52,56 @@ internal sealed class Pump : IDisposable
         else if (!options.Mode.Equals("Local", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Mode must be Local or Service.");
     }
+    
     public EventMessage Publish(string name, object? payload)
     {
-        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Event name is required.", nameof(name));
+        if (string.IsNullOrWhiteSpace(name)) 
+            throw new ArgumentException("Event name is required.", nameof(name));
+
         var message = new EventMessage(Guid.NewGuid(), DateTimeOffset.UtcNow, name,
             payload is null ? null : JsonSerializer.Serialize(payload), Environment.ProcessPath ?? "unknown");
-        lock (gate) { if (disposed) throw new ObjectDisposedException(nameof(EventPump)); }
-        if (remote is null) { Diagnostics.PublishedEvent(message); Dispatch(message); }
-        else { remote.Publish(message); Diagnostics.PublishedEvent(message); }
+
+        lock (gate) 
+        { 
+            if (isDisposed) 
+                throw new ObjectDisposedException(nameof(EventPump)); 
+        }
+        if (remote is null) 
+        { 
+            Diagnostics.PublishedEvent(message); 
+            Dispatch(message); 
+        }
+        else 
+        { 
+            remote.Publish(message); 
+            Diagnostics.PublishedEvent(message); 
+        }
         return message;
     }
+
     public IDisposable Subscribe(string pattern, Action<EventMessage> handler)
     {
         ArgumentNullException.ThrowIfNull(pattern); ArgumentNullException.ThrowIfNull(handler);
-        var regex = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
+        var regex = new Regex(pattern, 
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
             TimeSpan.FromMilliseconds(100));
+
         var subscription = new Subscription(regex, handler, Remove);
-        lock (gate) { if (disposed) throw new ObjectDisposedException(nameof(EventPump)); subscriptions.Add(subscription); }
+        lock (gate) 
+        { 
+            if (isDisposed) 
+                throw new ObjectDisposedException(nameof(EventPump)); subscriptions.Add(subscription); 
+        }
         return subscription;
     }
-    private void Remove(Subscription subscription) { lock (gate) subscriptions.Remove(subscription); }
+    private void Remove(Subscription subscription) 
+    { 
+        lock (gate) 
+        { 
+            subscriptions.Remove(subscription); 
+        }
+    }
+
     private void Dispatch(EventMessage message)
     {
         Diagnostics.ReceivedEvent(message);
@@ -74,13 +109,21 @@ internal sealed class Pump : IDisposable
         lock (gate) snapshot = subscriptions.ToArray();
         foreach (var subscription in snapshot)
         {
-            try { if (subscription.Pattern.IsMatch(message.Name)) subscription.Handler(message); }
+            try { 
+                if (subscription.Pattern.IsMatch(message.Name)) 
+                    subscription.Handler(message); 
+            }
             catch (Exception ex) { Diagnostics.Failed("Handler", ex); }
         }
     }
     public void Dispose()
     {
-        lock (gate) { if (disposed) return; disposed = true; subscriptions.Clear(); }
+        lock (gate) 
+        { 
+            if (isDisposed) return; 
+            isDisposed = true; 
+            subscriptions.Clear(); 
+        }
         remote?.Dispose();
     }
     private sealed class Subscription(Regex pattern, Action<EventMessage> handler, Action<Subscription> remove) : IDisposable

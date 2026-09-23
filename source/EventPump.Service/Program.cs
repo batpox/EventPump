@@ -12,6 +12,7 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; pump.Stop(); };
 Console.WriteLine($"EventPump listening on {settings.PublishEndpoint} and {settings.SubscribeEndpoint}");
 pump.Run();
 
+
 /// <summary>Configures the clearinghouse endpoints, journal, and diagnostics.</summary>
 public sealed class ServiceSettings
 {
@@ -41,6 +42,8 @@ public sealed class Clearinghouse : IDisposable
         journal = new FileStream(settings.JournalPath, FileMode.Append, FileAccess.Write, FileShare.Read);
         writer = new StreamWriter(journal) { AutoFlush = true };
     }
+
+
     public void Run()
     {
         using var intake = new ResponseSocket();
