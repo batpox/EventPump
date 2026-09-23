@@ -2,7 +2,7 @@
 
 A process-wide `EventPump` facade supports direct in-process dispatch (`Local`) and a separate NetMQ clearinghouse (`Service`). Names and subscription regexes are case-insensitive. Event payloads are JSON in service mode; local mode currently uses the same envelope for API consistency. The `source` directory follows the project's naming convention.
 
-## Build and try
+Documentation site: [overview](docs/index.html) · [architecture and usage guide](docs/guide.html) · [Python service examples](examples/python/README.md). GitHub Pages can serve this site from the `/docs` directory after Pages is enabled.\n\n## Build and try
 
 ```sh
 dotnet build EventPump.sln
