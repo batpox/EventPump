@@ -8,7 +8,7 @@ import zmq
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pattern", default=r"^Caster\\.New.*$", help="Case-insensitive name regex")
+    parser.add_argument("--pattern", default=r"^Caster\.New.*$", help="Case-insensitive name regex")
     parser.add_argument("--endpoint", default="tcp://127.0.0.1:51251")
     args = parser.parse_args()
     matcher = re.compile(args.pattern, re.IGNORECASE)
