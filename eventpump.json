@@ -1,0 +1,7 @@
+{
+  "PublishEndpoint": "tcp://127.0.0.1:51250",
+  "SubscribeEndpoint": "tcp://127.0.0.1:51251",
+  "JournalPath": "eventpump-journal.jsonl",
+  "LiveUiEnabled": false,
+  "Logging": { "Enabled": true, "EventPattern": ".*", "IncludePayload": false }
+}
