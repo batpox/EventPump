@@ -3,60 +3,64 @@ using System.Text.RegularExpressions;
 
 namespace EventPumpCore;
 
-/// <summary>Provides a process-wide entry point to local or clearinghouse event delivery.</summary>
-public static class EventPump
+/// <summary>Exposes the same event operations for local and global contexts.</summary>
+public interface IEventPump : IDisposable
 {
-    private static readonly object Sync = new();
-    private static Pump? instance;
-    private static EventPumpOptions? configuration;
+    EventPumpDiagnostics Diagnostics { get; }
 
-    public static EventPumpDiagnostics Diagnostics => Get().Diagnostics;
+    EventMessage Publish(string name, object? payload = null);
 
-    public static void Configure(EventPumpOptions options)
+    IDisposable Subscribe(string pattern, Action<EventMessage> handler);
+}
+
+/// <summary>Owns the subscriptions and diagnostics of one independent event context.</summary>
+public abstract class EventPumpContext : IEventPump
+{
+    private readonly Pump pump;
+
+    protected EventPumpContext(EventPumpOptions options, bool global)
     {
         ArgumentNullException.ThrowIfNull(options);
-
-        lock (Sync)
-        {
-            if (instance is not null || configuration is not null)
-            {
-                throw new InvalidOperationException("Configure EventPump once before first use.");
-            }
-
-            configuration = options;
-        }
+        pump = new Pump(options, global);
     }
 
-    public static EventMessage Publish(string name, object? payload = null)
+    public EventPumpDiagnostics Diagnostics => pump.Diagnostics;
+
+    public EventMessage Publish(string name, object? payload = null)
     {
-        return Get().Publish(name, payload);
+        return pump.Publish(name, payload);
     }
 
-    public static IDisposable Subscribe(string pattern, Action<EventMessage> handler)
+    public IDisposable Subscribe(string pattern, Action<EventMessage> handler)
     {
-        return Get().Subscribe(pattern, handler);
+        return pump.Subscribe(pattern, handler);
     }
 
-    public static void Shutdown()
+    public void Dispose()
     {
-        lock (Sync)
-        {
-            instance?.Dispose();
-            instance = null;
-            configuration = null;
-        }
-    }
-
-    private static Pump Get()
-    {
-        lock (Sync)
-        {
-            return instance ??= new Pump(configuration ?? new EventPumpOptions());
-        }
+        pump.Dispose();
     }
 }
 
-/// <summary>Owns subscriptions and chooses in-process or remote delivery.</summary>
+/// <summary>Delivers events synchronously to subscribers in this process only.</summary>
+public sealed class LocalPump : EventPumpContext
+{
+    public LocalPump(EventPumpLoggingOptions? logging = null)
+        : base(new EventPumpOptions { Logging = logging ?? new EventPumpLoggingOptions() }, false)
+    {
+    }
+}
+
+/// <summary>Connects this process to one GlobalPump service for shared events.</summary>
+public sealed class GlobalPumpClient : EventPumpContext
+{
+    public GlobalPumpClient(EventPumpOptions? options = null)
+        : base(options ?? new EventPumpOptions(), true)
+    {
+    }
+}
+
+/// <summary>Manages delivery and subscriptions for a single local or global client context.</summary>
 internal sealed class Pump : IDisposable
 {
     private readonly object gate = new();
@@ -66,17 +70,13 @@ internal sealed class Pump : IDisposable
 
     public EventPumpDiagnostics Diagnostics { get; }
 
-    public Pump(EventPumpOptions options)
+    public Pump(EventPumpOptions options, bool global)
     {
-        Diagnostics = new(options.Logging);
+        Diagnostics = new EventPumpDiagnostics(options.Logging);
 
-        if (options.Mode.Equals("Service", StringComparison.OrdinalIgnoreCase))
+        if (global)
         {
             remote = new RemotePump(options, Dispatch, Diagnostics);
-        }
-        else if (!options.Mode.Equals("Local", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("Mode must be Local or Service.");
         }
     }
 
@@ -98,7 +98,7 @@ internal sealed class Pump : IDisposable
         {
             if (isDisposed)
             {
-                throw new ObjectDisposedException(nameof(EventPump));
+                throw new ObjectDisposedException(nameof(EventPumpContext));
             }
         }
 
@@ -109,6 +109,7 @@ internal sealed class Pump : IDisposable
         }
         else
         {
+            // Global subscribers, including those in this process, receive via the service.
             remote.Publish(message);
             Diagnostics.PublishedEvent(message);
         }
@@ -132,7 +133,7 @@ internal sealed class Pump : IDisposable
         {
             if (isDisposed)
             {
-                throw new ObjectDisposedException(nameof(EventPump));
+                throw new ObjectDisposedException(nameof(EventPumpContext));
             }
 
             subscriptions.Add(subscription);

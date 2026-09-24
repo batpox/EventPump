@@ -2,13 +2,11 @@ using System.Text.RegularExpressions;
 
 namespace EventPumpCore;
 
-/// <summary>Configures a local pump or a connection to the clearinghouse.</summary>
+/// <summary>Configures the endpoints and diagnostics for one GlobalPumpClient.</summary>
 public sealed class EventPumpOptions
 {
-    public string Mode { get; set; } = "Local";
     public string PublishEndpoint { get; set; } = "tcp://127.0.0.1:51250";
     public string SubscribeEndpoint { get; set; } = "tcp://127.0.0.1:51251";
-    public bool LiveUiEnabled { get; set; }
     public EventPumpLoggingOptions Logging { get; set; } = new();
 }
 
@@ -26,7 +24,14 @@ public sealed record EventMessage(
     DateTimeOffset Timestamp,
     string Name,
     string? PayloadJson,
-    string Publisher);
+    string Publisher)
+{
+    /// <summary>Deserializes the payload as the requested detail or identifier type.</summary>
+    public T? GetPayload<T>()
+    {
+        return PayloadJson is null ? default : System.Text.Json.JsonSerializer.Deserialize<T>(PayloadJson);
+    }
+}
 
 /// <summary>Reports an asynchronous delivery or transport error to the host.</summary>
 public sealed record EventPumpError(DateTimeOffset Timestamp, string Operation, string Message);

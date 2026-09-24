@@ -1,7 +1,5 @@
 {
-  "Mode": "Local",
   "PublishEndpoint": "tcp://127.0.0.1:51250",
   "SubscribeEndpoint": "tcp://127.0.0.1:51251",
-  "LiveUiEnabled": false,
   "Logging": { "Enabled": true, "EventPattern": ".*", "IncludePayload": false }
 }
