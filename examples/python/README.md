@@ -16,4 +16,4 @@ python examples/python/subscribe.py
 python examples/python/publish.py Caster.NewSection '{"Strand":1,"Section":42}'
 ```
 
-Both scripts accept `--endpoint`; the subscriber also accepts `--pattern`. Defaults use the loopback endpoints from `eventpump.json`. Events may be missed during startup or disconnection. See [the guide](../../docs/guide.html#python) for the envelope and delivery details.
+Both scripts accept `--endpoint`; the subscriber also accepts `--pattern` and `--control-endpoint`. It registers its pattern and sends heartbeats every five seconds. Defaults use the loopback endpoints from `eventpump.json`. Events may be missed during startup or disconnection. See [the guide](../../docs/guide.html#python) for the envelope and delivery details.
