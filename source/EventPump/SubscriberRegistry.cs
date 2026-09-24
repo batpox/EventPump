@@ -1,0 +1,103 @@
+namespace EventPumpCore;
+
+/// <summary>Describes the complete subscription set reported by one client.</summary>
+public sealed record SubscriberRegistration(
+    Guid ClientId,
+    string Process,
+    string[] Patterns,
+    DateTimeOffset LastSeenUtc,
+    bool IsActive);
+
+/// <summary>Accepts client registrations and exposes recent subscription snapshots.</summary>
+public sealed class SubscriberRegistry
+{
+    private readonly object gate = new();
+    private readonly Dictionary<Guid, Registration> clients = new();
+
+    public TimeSpan ActiveWindow { get; } = TimeSpan.FromSeconds(15);
+
+    public int ClientCount
+    {
+        get
+        {
+            lock (gate)
+            {
+                return clients.Count;
+            }
+        }
+    }
+
+    public int ActiveClientCount
+    {
+        get
+        {
+            lock (gate)
+            {
+                var cutoff = DateTimeOffset.UtcNow - ActiveWindow;
+                return clients.Values.Count(client => client.LastSeenUtc >= cutoff);
+            }
+        }
+    }
+
+    public IReadOnlyList<SubscriberRegistration> GetRegistrations()
+    {
+        lock (gate)
+        {
+            var cutoff = DateTimeOffset.UtcNow - ActiveWindow;
+            return clients.Values
+                .Select(client => new SubscriberRegistration(
+                    client.ClientId,
+                    client.Process,
+                    client.Patterns.ToArray(),
+                    client.LastSeenUtc,
+                    client.LastSeenUtc >= cutoff))
+                .OrderBy(client => client.Process, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(client => client.ClientId)
+                .ToArray();
+        }
+    }
+
+    internal void Register(SubscriberControlRequest request)
+    {
+        if (request.ClientId == Guid.Empty || string.IsNullOrWhiteSpace(request.Process))
+        {
+            throw new InvalidDataException("ClientId and Process are required.");
+        }
+
+        var patterns = request.Patterns ?? Array.Empty<string>();
+        if (patterns.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new InvalidDataException("Subscription patterns cannot be empty.");
+        }
+
+        lock (gate)
+        {
+            clients[request.ClientId] = new Registration(
+                request.ClientId,
+                request.Process,
+                patterns.ToArray(),
+                DateTimeOffset.UtcNow);
+        }
+    }
+
+    internal void Unregister(Guid clientId)
+    {
+        lock (gate)
+        {
+            clients.Remove(clientId);
+        }
+    }
+
+    private sealed record Registration(
+        Guid ClientId,
+        string Process,
+        string[] Patterns,
+        DateTimeOffset LastSeenUtc);
+}
+
+/// <summary>Reports a client's full subscription set or unregisters it on shutdown.</summary>
+internal sealed record SubscriberControlRequest(
+    Guid ClientId,
+    string Process,
+    string[] Patterns,
+    bool Unregister = false);
