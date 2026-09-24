@@ -35,35 +35,35 @@ public sealed class GlobalPumpTarget : ILiveUiTarget
     public LiveUiTargetHeader LiveUi { get; } =
         new(nameof(GlobalPumpTarget), "GlobalPump");
 
-    [LiveUi("Publish endpoint", Group = "Endpoints", Description = "Read-only service setting.")]
+    [global::LiveUi.Server.LiveUiAttribute("Publish endpoint", Group = "Endpoints", Description = "Read-only service setting.")]
     public string PublishEndpoint
     {
         get => pump.Settings.PublishEndpoint;
         set => throw new NotSupportedException("This is a read-only status value.");
     }
 
-    [LiveUi("Subscribe endpoint", Group = "Endpoints", Description = "Read-only service setting.")]
+    [global::LiveUi.Server.LiveUiAttribute("Subscribe endpoint", Group = "Endpoints", Description = "Read-only service setting.")]
     public string SubscribeEndpoint
     {
         get => pump.Settings.SubscribeEndpoint;
         set => throw new NotSupportedException("This is a read-only status value.");
     }
 
-    [LiveUi("Control endpoint", Group = "Endpoints", Description = "Read-only registration endpoint.")]
+    [global::LiveUi.Server.LiveUiAttribute("Control endpoint", Group = "Endpoints", Description = "Read-only registration endpoint.")]
     public string ControlEndpoint
     {
         get => pump.Settings.ControlEndpoint;
         set => throw new NotSupportedException("This is a read-only status value.");
     }
 
-    [LiveUi("Accepted events", Group = "Activity", Description = "Read-only counter.")]
+    [global::LiveUi.Server.LiveUiAttribute("Accepted events", Group = "Activity", Description = "Read-only counter.")]
     public string AcceptedEvents
     {
         get => pump.Diagnostics.Published.ToString(System.Globalization.CultureInfo.InvariantCulture);
         set => throw new NotSupportedException("This is a read-only status value.");
     }
 
-    [LiveUi("Errors", Group = "Activity", Description = "Read-only counter.")]
+    [global::LiveUi.Server.LiveUiAttribute("Errors", Group = "Activity", Description = "Read-only counter.")]
     public string Errors
     {
         get => pump.Diagnostics.Errors.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -84,21 +84,21 @@ public sealed class SubscriberRegistryTarget : ILiveUiTarget
     public LiveUiTargetHeader LiveUi { get; } =
         new(nameof(SubscriberRegistryTarget), "Global subscribers");
 
-    [LiveUi("Registered clients", Group = "Summary", Description = "Read-only count.")]
+    [global::LiveUi.Server.LiveUiAttribute("Registered clients", Group = "Summary", Description = "Read-only count.")]
     public int RegisteredClients
     {
         get => registry.ClientCount;
         set => throw new NotSupportedException("This is a read-only status value.");
     }
 
-    [LiveUi("Active clients", Group = "Summary", Description = "Heartbeat within 15 seconds; read-only.")]
+    [global::LiveUi.Server.LiveUiAttribute("Active clients", Group = "Summary", Description = "Heartbeat within 15 seconds; read-only.")]
     public int ActiveClients
     {
         get => registry.ActiveClientCount;
         set => throw new NotSupportedException("This is a read-only status value.");
     }
 
-    [LiveUi("Subscriptions", Group = "Clients", Hint = "multiline", MaxLength = 16384,
+    [global::LiveUi.Server.LiveUiAttribute("Subscriptions", Group = "Clients", Hint = "multiline", MaxLength = 16384,
         Description = "Client ID, process, patterns, seconds since last heartbeat and active state. Read-only.")]
     public string Subscriptions
     {
