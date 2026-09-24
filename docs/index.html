@@ -48,7 +48,7 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
   </section>
   <section class="card">
     <h2 style="margin-top:0">Prototype status</h2>
-    <p>Global broadcasts are best effort. Subscribers may miss events during startup or disconnection, and the service journal does not replay them. See the <a href="guide.html#limits">delivery limits</a> before using EventPump for critical control events.</p>
+    <p>GlobalPump now tracks reported subscriptions and client heartbeats; its status and subscriber list can be watched through the optional <a href="guide.html#registration">LiveUi integration</a>. Broadcasts remain best effort, and the journal does not replay missed events. See the <a href="guide.html#limits">delivery limits</a> before using EventPump for critical control events.</p>
   </section>
 </main>
 <footer>EventPump · <a href="https://github.com/batpox/EventPump">Source and license on GitHub</a></footer>
