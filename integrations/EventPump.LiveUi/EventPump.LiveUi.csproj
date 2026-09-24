@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../source/EventPump/EventPump.csproj" />
+    <ProjectReference Include="../../../LiveUI/source/LiveUi.Server/LiveUi.Server.csproj" />
+    <ProjectReference Include="../../../LiveUI/source/LiveUi.Shared/LiveUi.Shared.csproj" />
+  </ItemGroup>
+</Project>

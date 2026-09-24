@@ -34,8 +34,14 @@ dotnet run --project examples/SampleLocalPumpAndClients
 
 The original configurable service can still run with `dotnet run --project source/EventPump.Service -- eventpump.json`. `EventPump.Demo` uses `eventpump-client.json` to connect to that service.
 
+## Subscriber registration and LiveUi
+
+Every `GlobalPumpClient` reports its complete subscription patterns to the GlobalPump control endpoint (default port 51252). It refreshes them every five seconds and unregisters on clean shutdown. `GlobalPump.Subscribers.GetRegistrations()` returns client IDs, process names, patterns, last heartbeat UTC and active status. Publishers can call `GlobalPumpClient.GetSubscribers()` to inspect the same service list; `SampleClient` displays it when you type `l`. A heartbeat within the last 15 seconds counts as active. A crashed client remains listed as inactive; registration indicates recent contact, not receipt of a particular event. Python subscribers also use this protocol.
+
+For the optional [LiveUi integration](integrations/EventPump.LiveUi), check out `batpox/LiveUI` beside this repository. Run `dotnet run --project examples/SampleEventPump.LiveUi` instead of SampleEventPump. It registers two actual LiveUi targets: GlobalPump endpoints/counters and the SubscriberRegistry client list with heartbeat ages. This adapter is separate from the core solution because LiveUI currently lives in its own private repository and is not a declared package dependency. Its target values are monitoring-only.
+
 ## Delivery model and limits
 
-Local handlers execute synchronously on the publishing thread. A client subscribed through `GlobalPumpClient`, even in the publishing process, receives the event only after a round trip through `GlobalPump`. Global events are journaled before acknowledgment, but broadcasts are best effort: startup, disconnects, and slow consumers may lose messages. The journal has no replay or retention policy. Timed-out publishes have an unknown outcome and retries can duplicate events. There is no authentication, discovery, or failover. Avoid critical control events until these are addressed.
+Local handlers execute synchronously on the publishing thread. A client subscribed through `GlobalPumpClient`, even in the publishing process, receives the event only after a round trip through `GlobalPump`. Global events are journaled before acknowledgment, but broadcasts are best effort: startup, disconnects, and slow consumers may lose messages. The journal has no replay or retention policy. Timed-out publishes have an unknown outcome and retries can duplicate events. There is no authentication, discovery, or failover. Registrations are observational; they do not guarantee broadcast delivery. Avoid critical control events until these are addressed.
 
 Diagnostics expose published/received/error counts, configurable logging and `Log`/`Error` events. `LiveUiEnabled` on service settings is reserved for future integration.

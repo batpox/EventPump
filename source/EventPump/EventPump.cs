@@ -36,6 +36,11 @@ public abstract class EventPumpContext : IEventPump
         return pump.Subscribe(pattern, handler);
     }
 
+    protected IReadOnlyList<SubscriberRegistration> GetRegisteredSubscribers()
+    {
+        return pump.GetSubscribers();
+    }
+
     public void Dispose()
     {
         pump.Dispose();
@@ -54,6 +59,12 @@ public sealed class LocalPump : EventPumpContext
 /// <summary>Connects this process to one GlobalPump service for shared events.</summary>
 public sealed class GlobalPumpClient : EventPumpContext
 {
+    /// <summary>Lists service-reported clients and their last heartbeat; not a delivery receipt.</summary>
+    public IReadOnlyList<SubscriberRegistration> GetSubscribers()
+    {
+        return GetRegisteredSubscribers();
+    }
+
     public GlobalPumpClient(EventPumpOptions? options = null)
         : base(options ?? new EventPumpOptions(), true)
     {
@@ -69,6 +80,16 @@ internal sealed class Pump : IDisposable
     private bool isDisposed;
 
     public EventPumpDiagnostics Diagnostics { get; }
+
+    public IReadOnlyList<SubscriberRegistration> GetSubscribers()
+    {
+        if (remote is null)
+        {
+            throw new InvalidOperationException("Local pumps have no global subscriber list.");
+        }
+
+        return remote.GetSubscribers();
+    }
 
     public Pump(EventPumpOptions options, bool global)
     {
@@ -139,7 +160,16 @@ internal sealed class Pump : IDisposable
             subscriptions.Add(subscription);
         }
 
+        remote?.UpdateSubscriptions(GetSubscriptionPatterns());
         return subscription;
+    }
+
+    private string[] GetSubscriptionPatterns()
+    {
+        lock (gate)
+        {
+            return subscriptions.Select(subscription => subscription.Pattern.ToString()).ToArray();
+        }
     }
 
     private void Remove(Subscription subscription)
@@ -148,6 +178,8 @@ internal sealed class Pump : IDisposable
         {
             subscriptions.Remove(subscription);
         }
+
+        remote?.UpdateSubscriptions(GetSubscriptionPatterns());
     }
 
     private void Dispatch(EventMessage message)

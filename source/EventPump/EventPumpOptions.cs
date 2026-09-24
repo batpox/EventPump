@@ -7,6 +7,7 @@ public sealed class EventPumpOptions
 {
     public string PublishEndpoint { get; set; } = "tcp://127.0.0.1:51250";
     public string SubscribeEndpoint { get; set; } = "tcp://127.0.0.1:51251";
+    public string ControlEndpoint { get; set; } = "tcp://127.0.0.1:51252";
     public EventPumpLoggingOptions Logging { get; set; } = new();
 }
 

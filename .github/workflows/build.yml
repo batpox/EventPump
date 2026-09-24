@@ -14,3 +14,4 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build EventPump.sln --configuration Release
+      - run: dotnet run --project tests/EventPump.Smoke --configuration Release
