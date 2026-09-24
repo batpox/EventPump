@@ -39,7 +39,7 @@ internal sealed class RemotePump : IDisposable
         {
             if (disposed)
             {
-                throw new ObjectDisposedException(nameof(EventPump));
+                throw new ObjectDisposedException(nameof(GlobalPumpClient));
             }
 
             // A fresh socket prevents an interrupted REQ/REP exchange poisoning later publishes.
