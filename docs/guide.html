@@ -46,6 +46,11 @@ using var registration = caster.Subscribe(
 caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
     <p><code>NewSectionIds</code> is your own record with <code>StrandId</code> and <code>SectionId</code>. Subscribers can use those IDs to look up further details. A client can simultaneously hold a LocalPump and several GlobalPumpClient instances, each configured for a different service. No event crosses contexts automatically.</p>
   </section>
+  <section id="registration">
+    <h2>Subscriber registration and LiveUi</h2>
+    <p>Each GlobalPumpClient reports its complete set of local subscription patterns through the service control endpoint (default port 51252). It refreshes the report every five seconds and unregisters on clean shutdown. GlobalPump.Subscribers exposes client IDs, processes, patterns and last heartbeat times. A client is marked active after contact in the past 15 seconds; stale clients remain visible as inactive. Registration helps operations, but does not confirm event delivery.</p>
+    <p>With <a href="https://github.com/batpox/LiveUI">LiveUI</a> checked out beside EventPump, run the optional <code>examples/SampleEventPump.LiveUi</code> host. It registers a GlobalPump target for endpoints and counters and a SubscriberRegistry target for the current client list and heartbeat ages. These targets are for monitoring; their fields cannot change service state. The optional integration builds against LiveUI source and is not part of the normal EventPump solution.</p>
+  </section>
   <section id="examples">
     <h2>Run the samples</h2>
     <p>Build from the repository root with <code>dotnet build EventPump.sln</code>. Start the long-running service in one terminal:</p>
@@ -54,7 +59,7 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
     <pre><code>dotnet run --project examples/SampleClient</code></pre>
     <p>To see two components use a LocalPump without starting the service:</p>
     <pre><code>dotnet run --project examples/SampleLocalPumpAndClients</code></pre>
-    <p>The configurable host <code>source/EventPump.Service</code> uses <code>eventpump.json</code> and listens on ports 51250 and 51251. The samples use 51260 and 51261 so they can run alongside it.</p>
+    <p>The configurable host <code>source/EventPump.Service</code> uses <code>eventpump.json</code> and listens on ports 51250, 51251 and 51252. The samples use 51260, 51261 and 51262 so they can run alongside it.</p>
   </section>
   <section id="python">
     <h2>Python clients</h2>
@@ -62,7 +67,7 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
     <pre><code>python -m pip install -r examples/python/requirements.txt
 python examples/python/subscribe.py
 python examples/python/publish.py Caster.NewSection '{"StrandId":2,"SectionId":417}'</code></pre>
-    <p>These commands target the configurable service's default ports 51250 and 51251. Use each script's <code>--endpoint</code> option for SampleEventPump's ports. Start subscribers first and allow their connections to establish.</p>
+    <p>These commands target the configurable service's default ports 51250 and 51251. Use each script's <code>--endpoint</code> option for SampleEventPump's ports, and the subscriber's <code>--control-endpoint</code> for port 51262. Start subscribers first and allow their connections to establish.</p>
   </section>
   <section id="limits">
     <h2>Delivery limits</h2>
