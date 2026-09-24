@@ -25,6 +25,7 @@ public sealed class GlobalPump : IDisposable
     private readonly FileStream journal;
     private readonly StreamWriter writer;
 
+    public GlobalPumpSettings Settings => settings;
     public EventPumpDiagnostics Diagnostics => diagnostics;
     public SubscriberRegistry Subscribers { get; } = new();
 
