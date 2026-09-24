@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace EventPumpCore;
 
-/// <summary>Configures the clearinghouse endpoints, journal, and diagnostics.</summary>
+/// <summary>Configures the GlobalPump service endpoints, journal, and diagnostics.</summary>
 public sealed class GlobalPumpSettings
 {
     public string PublishEndpoint { get; set; } = "tcp://127.0.0.1:51250";
@@ -14,16 +14,17 @@ public sealed class GlobalPumpSettings
     public EventPumpLoggingOptions Logging { get; set; } = new();
 }
 
-/// <summary>Records accepted events and distributes them to connected subscribers.</summary>
+/// <summary>Records accepted events and distributes them to connected clients.</summary>
 public sealed class GlobalPump : IDisposable
 {
     private readonly GlobalPumpSettings settings;
 
-    public EventPumpDiagnostics Diagnostics => diagnostics;
     private readonly EventPumpDiagnostics diagnostics;
     private readonly CancellationTokenSource stop = new();
     private readonly FileStream journal;
     private readonly StreamWriter writer;
+
+    public EventPumpDiagnostics Diagnostics => diagnostics;
 
     public GlobalPump(GlobalPumpSettings settings)
     {
