@@ -1,18 +1,80 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="EventPump architecture, .NET usage and Python interprocess examples."><title>Documentation — EventPump</title><link rel="stylesheet" href="style.css"></head><body><header><a href="./"><strong>EventPump</strong></a><nav aria-label="Main navigation"><a href="./">Overview</a><a href="#local">Local</a><a href="#service">Service</a><a href="#python">Python</a><a href="https://github.com/batpox/EventPump">GitHub</a></nav></header><main><p class="eyebrow">Documentation</p><h1>Publish, subscribe, deliver.</h1><p class="lead">The current implementation has a process-wide .NET facade and a separate clearinghouse for remote events. Select a mode before first use.</p>
-<section id="local"><h2>Local: within one process</h2><p>Local is the default. Subscribe with a regular expression; event names are matched without regard to case. <code>Publish</code> creates an <code>EventMessage</code> and calls matching handlers synchronously on the publisher's thread. Payloads are serialized to JSON even in local mode. Dispose the subscription to stop receiving.</p><pre><code>using EventPumpCore;
-using var registration = EventPump.Subscribe(
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="EventPump architecture, payloads, local and global pump examples, and Python interoperability.">
+<title>Documentation — EventPump</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="./"><strong>EventPump</strong></a><nav aria-label="Main navigation"><a href="./">Overview</a><a href="#local">Local</a><a href="#global">Global</a><a href="#examples">Examples</a><a href="#python">Python</a></nav></header>
+<main>
+  <p class="eyebrow">Documentation</p>
+  <h1>Events in one process or across many.</h1>
+  <p class="lead">An event has a name, ID, UTC timestamp, publisher and optional JSON payload. Each pump context owns its own subscriptions and diagnostics.</p>
+  <section id="local">
+    <h2>LocalPump: intra-process</h2>
+    <p>Create an instance and pass it to components that need the same local event context. Subscribers use case-insensitive regular expressions. Handlers execute synchronously on the publisher's thread. A LocalPump never connects to a service.</p>
+    <pre><code>using var local = new LocalPump();
+using var registration = local.Subscribe(
+    @"^State\.Transition$",
+    message => Console.WriteLine(message.PayloadJson));
+
+local.Publish("State.Transition", new { Previous = "Ready", Next = "Casting" });</code></pre>
+    <p>Payloads are serialized as JSON in both contexts. Dispose the subscription to unregister it; dispose the pump when its context ends. Handler exceptions are reported through Diagnostics.Error without stopping later subscribers.</p>
+  </section>
+  <section id="global">
+    <h2>GlobalPump: inter-process</h2>
+    <p>GlobalPump is the long-running, separate service. One or more GlobalPumpClient instances connect to it. A publish request arrives at its intake endpoint, is appended to the journal, is acknowledged, and is broadcast to connected clients. Each client matches names against its own subscriptions. There is no direct local shortcut: subscribers in the publisher's process also receive the service broadcast.</p>
+    <div class="flow" aria-label="Global delivery path"><span>GlobalPumpClient</span><b>→</b><span>GlobalPump service</span><b>→</b><span>GlobalPumpClients</span></div>
+    <pre><code>var options = new EventPumpOptions
+{
+    PublishEndpoint = "tcp://127.0.0.1:51260",
+    SubscribeEndpoint = "tcp://127.0.0.1:51261"
+};
+
+using var caster = new GlobalPumpClient(options);
+using var registration = caster.Subscribe(
     @"^Caster\.NewSection$",
-    message => Console.WriteLine(message.PayloadJson));
-EventPump.Publish("Caster.NewSection", new { Strand = 1, Section = 42 });
-EventPump.Shutdown();</code></pre><p>Handler exceptions are reported through <code>EventPump.Diagnostics.Error</code>; they do not stop later handlers. Avoid lengthy or blocking handlers.</p></section>
-<section id="service"><h2>Service: between processes</h2><p>Run one clearinghouse and configure each .NET process with <code>Mode = "Service"</code> and matching endpoints. The publisher sends an envelope over a NetMQ request socket to the intake endpoint (default <code>tcp://127.0.0.1:51250</code>). The clearinghouse journals and acknowledges it, then broadcasts it on the subscription endpoint (default <code>tcp://127.0.0.1:51251</code>). Each process receives the broadcast and runs its own regular-expression subscriptions on a receiver thread. A publishing process also receives its own broadcast when subscribed.</p><pre><code>dotnet run --project source/EventPump.Service -- eventpump.json</code></pre><pre><code>using EventPumpCore;
-EventPump.Configure(new EventPumpOptions { Mode = "Service" });
-using var registration = EventPump.Subscribe(
-    @"^Caster\.New.*$",
-    message => Console.WriteLine(message.PayloadJson));
-EventPump.Publish("Caster.NewSection", new { Strand = 1, Section = 42 });
-EventPump.Shutdown();</code></pre><p>For a complete runnable .NET example, see <a href="https://github.com/batpox/EventPump/tree/main/examples/EventPump.Demo">EventPump.Demo</a>. Its supplied JSON configuration defaults to Local; set <code>Mode</code> to <code>Service</code> when trying the clearinghouse. Start subscribers before publishing and allow time for the subscription connection.</p></section>
-<section id="python"><h2>Python interprocess examples</h2><p>Python currently connects directly to the clearinghouse using <code>pyzmq</code>. These examples demonstrate the wire format; they are not a Python EventPump library. Install with <code>python -m pip install -r examples/python/requirements.txt</code>, then start the clearinghouse and run the subscriber before the publisher in separate terminals.</p><pre><code>python examples/python/subscribe.py
-python examples/python/publish.py Caster.NewSection '{"Strand":1,"Section":42}'</code></pre><p>The request is one JSON object with PascalCase keys <code>Id</code>, <code>Timestamp</code>, <code>Name</code>, <code>PayloadJson</code>, and <code>Publisher</code>. <code>PayloadJson</code> is a JSON string containing the serialized payload, or <code>null</code>. The clearinghouse replies with the UUID string upon acceptance and broadcasts the same envelope as one frame. Python's subscriber matches the name locally with a case-insensitive regex. Browse the <a href="https://github.com/batpox/EventPump/tree/main/examples/python">Python source</a>.</p></section>
-<section id="limits"><h2>Delivery limits</h2><ul><li>Service broadcasts are best effort: startup, disconnects, and slow consumers can lose events.</li><li>The journal has no replay, recovery, rotation, or retention policy.</li><li>Publish timeout leaves the outcome unknown; retry may duplicate an event. There is no deduplication or total service ordering.</li><li>Only one clearinghouse is supported. There is no authentication, discovery, or cross-language schema versioning.</li><li>Endpoints default to loopback. Restrict network exposure if changing them; the service does not authenticate clients.</li></ul><p>Use the current prototype for experimentation and noncritical notifications, not as a durable event queue.</p></section></main><footer><a href="./">← EventPump overview</a> · <a href="https://github.com/batpox/EventPump">Repository</a></footer></body></html>
+    message =>
+    {
+        var ids = message.GetPayload&lt;NewSectionIds&gt;();
+        Console.WriteLine($"Strand {ids?.StrandId}, section {ids?.SectionId}");
+    });
+
+caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
+    <p><code>NewSectionIds</code> is your own record with <code>StrandId</code> and <code>SectionId</code>. Subscribers can use those IDs to look up further details. A client can simultaneously hold a LocalPump and several GlobalPumpClient instances, each configured for a different service. No event crosses contexts automatically.</p>
+  </section>
+  <section id="examples">
+    <h2>Run the samples</h2>
+    <p>Build from the repository root with <code>dotnet build EventPump.sln</code>. Start the long-running service in one terminal:</p>
+    <pre><code>dotnet run --project examples/SampleEventPump</code></pre>
+    <p>Start one or more clients in separate terminals. Press Enter to publish and <code>q</code> to quit:</p>
+    <pre><code>dotnet run --project examples/SampleClient</code></pre>
+    <p>To see two components use a LocalPump without starting the service:</p>
+    <pre><code>dotnet run --project examples/SampleLocalPumpAndClients</code></pre>
+    <p>The configurable host <code>source/EventPump.Service</code> uses <code>eventpump.json</code> and listens on ports 51250 and 51251. The samples use 51260 and 51261 so they can run alongside it.</p>
+  </section>
+  <section id="python">
+    <h2>Python clients</h2>
+    <p>The <a href="https://github.com/batpox/EventPump/tree/main/examples/python">pyzmq examples</a> talk directly to a GlobalPump service using its JSON wire format. They are examples, not a Python EventPump library. The envelope contains PascalCase <code>Id</code>, <code>Timestamp</code>, <code>Name</code>, <code>PayloadJson</code> and <code>Publisher</code> keys; <code>PayloadJson</code> is itself a JSON string or null.</p>
+    <pre><code>python -m pip install -r examples/python/requirements.txt
+python examples/python/subscribe.py
+python examples/python/publish.py Caster.NewSection '{"StrandId":2,"SectionId":417}'</code></pre>
+    <p>These commands target the configurable service's default ports 51250 and 51251. Use each script's <code>--endpoint</code> option for SampleEventPump's ports. Start subscribers first and allow their connections to establish.</p>
+  </section>
+  <section id="limits">
+    <h2>Delivery limits</h2>
+    <ul>
+      <li>Global broadcasts are best effort: startup, disconnections and slow consumers may lose events.</li>
+      <li>The service journal has no replay, recovery, rotation or retention policy.</li>
+      <li>A timed-out publish has an unknown outcome; retrying may create duplicates. There is no deduplication or total service ordering.</li>
+      <li>There is no authentication, service discovery or failover. The default endpoints bind to loopback.</li>
+    </ul>
+    <p>Local dispatch is synchronous; global dispatch runs on each client's receiver thread. Avoid blocking handlers, and do not rely on this prototype as a durable queue for critical caster control events.</p>
+  </section>
+</main>
+<footer><a href="./">← EventPump overview</a> · <a href="https://github.com/batpox/EventPump">Repository</a></footer>
+</body>
+</html>
