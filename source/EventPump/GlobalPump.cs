@@ -67,7 +67,14 @@ public sealed class GlobalPump : IDisposable
                 HandleRegistration(control, registrationJson);
             }
 
-            Tick?.Invoke();
+            try
+            {
+                Tick?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                diagnostics.Failed("Monitoring", ex);
+            }
 
             if (!intake.TryReceiveFrameString(TimeSpan.FromMilliseconds(100), out var json))
             {
