@@ -112,6 +112,12 @@ public sealed class GlobalPump : IDisposable
             var request = JsonSerializer.Deserialize<SubscriberControlRequest>(json)
                 ?? throw new InvalidDataException("Null registration.");
 
+            if (request.List)
+            {
+                control.SendFrame(JsonSerializer.Serialize(Subscribers.GetRegistrations()));
+                return;
+            }
+
             if (request.Unregister)
             {
                 Subscribers.Unregister(request.ClientId);
