@@ -1,5 +1,6 @@
 {
   "PublishEndpoint": "tcp://127.0.0.1:51250",
   "SubscribeEndpoint": "tcp://127.0.0.1:51251",
+  "ControlEndpoint": "tcp://127.0.0.1:51252",
   "Logging": { "Enabled": true, "EventPattern": ".*", "IncludePayload": false }
 }
