@@ -1,24 +1,41 @@
 # EventPump prototype (.NET 10)
 
-A process-wide `EventPump` facade supports direct in-process dispatch (`Local`) and a separate NetMQ clearinghouse (`Service`). Names and subscription regexes are case-insensitive. Event payloads are JSON in service mode; local mode currently uses the same envelope for API consistency. The `source` directory follows the project's naming convention.
+EventPump uses the same `Publish` and `Subscribe` API in two contexts. `LocalPump` delivers within one process; `GlobalPumpClient` connects to a separate `GlobalPump` service process. Each context has independent subscriptions. A process may create several instances and connect to more than one service.
 
-Documentation site: [overview](docs/index.html) · [architecture and usage guide](docs/guide.html) · [Python service examples](examples/python/README.md). GitHub Pages can serve this site from the `/docs` directory after Pages is enabled.\n\n## Build and try
+An event carries a name and optional JSON payload. For example, `NewSection` may carry `StrandId` and `SectionId` so subscribers can look up further details. Names and subscription regular expressions are case-insensitive.
+
+Read the [website](docs/index.html), [architecture and usage guide](docs/guide.html), and [Python service examples](examples/python/README.md). GitHub Pages can serve the website from `main` / `docs`.
+
+## Build
 
 ```sh
 dotnet build EventPump.sln
-dotnet run --project source/EventPump.Service -- eventpump.json
-# In another terminal, set Mode to Service in eventpump-client.json:
-dotnet run --project examples/EventPump.Demo -- eventpump-client.json
 ```
 
-The default client mode is `Local`, so the demo can run without the service. Call `EventPump.Configure(options)` once before first use or let it default to Local. `Subscribe(regex, callback)` returns a disposable registration. `Publish(name, payload)` returns the generated envelope. Call `Shutdown()` during application shutdown. Subscriber callback failures are reported via `Diagnostics.Error` and do not stop delivery.
+## Run the samples
 
-## LiveUi integration
+In one terminal, start the long-running global service:
 
-`EventPump.Diagnostics` exposes counters, mutable `LoggingEnabled`, `EventPattern`, `IncludePayload`, and `Log`/`Error` events. Register that instance with your LiveUi server in the host process; the actual LiveUi package/API was not supplied, so no binding is fabricated. Likewise `LiveUiEnabled` is reserved configuration and does not start LiveUi yet. Logging is diagnostic; the service's journal is independent of its switch.
+```sh
+dotnet run --project examples/SampleEventPump
+```
 
-## Present limits
+In another terminal, start one or more clients. Press Enter in any client to publish a new section and `q` to quit:
 
-This is a runnable architectural prototype, not production reliable messaging. Service subscriptions use NetMQ broadcast with regex matching in each client. ZeroMQ PUB/SUB may lose events during initial connection, disconnects, or slow consumer conditions. The clearinghouse journals accepted messages before acknowledging them, but it does not replay missed messages or resume subscriptions. A timed-out publish has an unknown outcome; retrying may duplicate the event, and there is no deduplication or monotonically ordered service ID. The journal is append-only, with no rotation, startup recovery, snapshot, or retention policy. Only one active service is supported; standby election, shared state, fencing, authentication, cross-language schema versioning, and service discovery are future work. Avoid relying on it for critical caster events until those are implemented and verified.
+```sh
+dotnet run --project examples/SampleClient
+```
 
-Local dispatch runs handlers synchronously on the publishing thread; service dispatch runs on the receiver thread. Do not block long-running handlers. JSON settings are read by the demo/service; the DLL also accepts options directly. EzConfig integration requires its concrete API.
+For synchronous, in-process transitions with two subscribers and no service:
+
+```sh
+dotnet run --project examples/SampleLocalPumpAndClients
+```
+
+The original configurable service can still run with `dotnet run --project source/EventPump.Service -- eventpump.json`. `EventPump.Demo` uses `eventpump-client.json` to connect to that service.
+
+## Delivery model and limits
+
+Local handlers execute synchronously on the publishing thread. A client subscribed through `GlobalPumpClient`, even in the publishing process, receives the event only after a round trip through `GlobalPump`. Global events are journaled before acknowledgment, but broadcasts are best effort: startup, disconnects, and slow consumers may lose messages. The journal has no replay or retention policy. Timed-out publishes have an unknown outcome and retries can duplicate events. There is no authentication, discovery, or failover. Avoid critical control events until these are addressed.
+
+Diagnostics expose published/received/error counts, configurable logging and `Log`/`Error` events. `LiveUiEnabled` on service settings is reserved for future integration.
