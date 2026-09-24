@@ -17,7 +17,7 @@ var settings = new GlobalPumpSettings
     JournalPath = journal
 };
 
-using var service = new GlobalPump(settings);
+var service = new GlobalPump(settings);
 var serviceTask = Task.Run(service.Run);
 
 try
@@ -29,9 +29,9 @@ try
         ControlEndpoint = settings.ControlEndpoint
     };
 
-    using var client = new GlobalPumpClient(options);
+    var client = new GlobalPumpClient(options);
     using var received = new ManualResetEventSlim();
-    using var subscription = client.Subscribe(@"^Caster\.NewSection$", message =>
+    var subscription = client.Subscribe(@"^Caster\.NewSection$", message =>
     {
         var ids = message.GetPayload<SectionIds>();
         if (ids?.StrandId == 2 && ids.SectionId == 417)
@@ -73,6 +73,7 @@ finally
 {
     service.Stop();
     await serviceTask;
+    service.Dispose();
     File.Delete(journal);
 }
 
