@@ -139,7 +139,16 @@ internal sealed class Pump : IDisposable
             subscriptions.Add(subscription);
         }
 
+        remote?.UpdateSubscriptions(GetSubscriptionPatterns());
         return subscription;
+    }
+
+    private string[] GetSubscriptionPatterns()
+    {
+        lock (gate)
+        {
+            return subscriptions.Select(subscription => subscription.Pattern.ToString()).ToArray();
+        }
     }
 
     private void Remove(Subscription subscription)
@@ -148,6 +157,8 @@ internal sealed class Pump : IDisposable
         {
             subscriptions.Remove(subscription);
         }
+
+        remote?.UpdateSubscriptions(GetSubscriptionPatterns());
     }
 
     private void Dispatch(EventMessage message)
