@@ -75,6 +75,34 @@ internal sealed class RemotePump : IDisposable
         }
     }
 
+    public IReadOnlyList<SubscriberRegistration> GetSubscribers()
+    {
+        using var socket = new RequestSocket();
+        socket.Options.Linger = TimeSpan.Zero;
+        socket.Connect(controlEndpoint);
+
+        var request = new SubscriberControlRequest(
+            clientId,
+            process,
+            Array.Empty<string>(),
+            List: true);
+
+        socket.SendFrame(JsonSerializer.Serialize(request));
+
+        if (!socket.TryReceiveFrameString(TimeSpan.FromSeconds(2), out var reply))
+        {
+            throw new TimeoutException("GlobalPump did not return its subscriber list.");
+        }
+
+        if (reply.StartsWith("ERROR:", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(reply);
+        }
+
+        return JsonSerializer.Deserialize<SubscriberRegistration[]>(reply)
+            ?? Array.Empty<SubscriberRegistration>();
+    }
+
     public void UpdateSubscriptions(string[] subscriptionPatterns)
     {
         lock (registrationGate)
