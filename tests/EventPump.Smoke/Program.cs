@@ -45,6 +45,10 @@ try
             entry => entry.IsActive && entry.Patterns.Contains(@"^Caster\.NewSection$")),
         TimeSpan.FromSeconds(12)), "Global client did not register its subscription.");
 
+    Require(client.GetSubscribers().Any(entry =>
+        entry.IsActive && entry.Patterns.Contains(@"^Caster\.NewSection$")),
+        "Publisher could not query the service subscriber list.");
+
     // PUB/SUB connections need time to establish before the first test broadcast.
     Thread.Sleep(500);
     client.Publish("Caster.NewSection", new SectionIds(2, 417));
