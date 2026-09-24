@@ -57,16 +57,16 @@ public sealed class GlobalPumpTarget : ILiveUiTarget
     }
 
     [LiveUi("Accepted events", Group = "Activity", Description = "Read-only counter.")]
-    public long AcceptedEvents
+    public string AcceptedEvents
     {
-        get => pump.Diagnostics.Published;
+        get => pump.Diagnostics.Published.ToString(System.Globalization.CultureInfo.InvariantCulture);
         set => throw new NotSupportedException("This is a read-only status value.");
     }
 
     [LiveUi("Errors", Group = "Activity", Description = "Read-only counter.")]
-    public long Errors
+    public string Errors
     {
-        get => pump.Diagnostics.Errors;
+        get => pump.Diagnostics.Errors.ToString(System.Globalization.CultureInfo.InvariantCulture);
         set => throw new NotSupportedException("This is a read-only status value.");
     }
 }
