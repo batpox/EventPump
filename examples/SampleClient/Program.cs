@@ -3,7 +3,8 @@ using EventPumpCore;
 var options = new EventPumpOptions
 {
     PublishEndpoint = "tcp://127.0.0.1:51260",
-    SubscribeEndpoint = "tcp://127.0.0.1:51261"
+    SubscribeEndpoint = "tcp://127.0.0.1:51261",
+    ControlEndpoint = "tcp://127.0.0.1:51262"
 };
 
 using var global = new GlobalPumpClient(options);
