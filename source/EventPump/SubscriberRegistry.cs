@@ -100,4 +100,5 @@ internal sealed record SubscriberControlRequest(
     Guid ClientId,
     string Process,
     string[] Patterns,
-    bool Unregister = false);
+    bool Unregister = false,
+    bool List = false);
