@@ -4,6 +4,7 @@ var settings = new GlobalPumpSettings
 {
     PublishEndpoint = "tcp://127.0.0.1:51260",
     SubscribeEndpoint = "tcp://127.0.0.1:51261",
+    ControlEndpoint = "tcp://127.0.0.1:51262",
     JournalPath = "sample-eventpump-journal.jsonl"
 };
 
