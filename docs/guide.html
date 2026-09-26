@@ -51,6 +51,10 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
     <p>Each GlobalPumpClient reports its complete set of local subscription patterns through the service control endpoint (default port 51252). It refreshes the report every five seconds and unregisters on clean shutdown. GlobalPump.Subscribers exposes client IDs, processes, patterns and last heartbeat times. A client is marked active after contact in the past 15 seconds; stale clients remain visible as inactive. A publisher can call <code>GlobalPumpClient.GetSubscribers()</code> to inspect the same list, or type <code>l</code> in SampleClient. Registration helps operations, but does not confirm event delivery.</p>
     <p>With <a href="https://github.com/batpox/LiveUI">LiveUI</a> checked out beside EventPump, run the optional <code>examples/SampleEventPump.LiveUi</code> host. It registers a GlobalPump target for endpoints and counters and a SubscriberRegistry target for the current client list and heartbeat ages. These targets are for monitoring; their fields cannot change service state. The optional integration builds against LiveUI source and is not part of the normal EventPump solution.</p>
   </section>
+  <section id="api-help">
+    <h2>API help in IntelliSense and LiveUi</h2>
+    <p>Public configuration and monitoring properties carry one-line XML summaries. IntelliSense explains their purpose when you compose a context, and LiveUi can use summaries for property tooltips. The optional targets show service endpoints, event and error counts, registered clients, subscription patterns and heartbeat ages.</p>
+  </section>
   <section id="examples">
     <h2>Run the samples</h2>
     <p>Build from the repository root with <code>dotnet build EventPump.sln</code>. Start the long-running service in one terminal:</p>
