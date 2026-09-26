@@ -14,8 +14,10 @@ public sealed class SubscriberRegistry
     private readonly object gate = new();
     private readonly Dictionary<Guid, Registration> clients = new();
 
+    /// <summary>Defines how recently a client must report a heartbeat to be active.</summary>
     public TimeSpan ActiveWindow { get; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>Counts all registered clients, including inactive clients.</summary>
     public int ClientCount
     {
         get
@@ -27,6 +29,7 @@ public sealed class SubscriberRegistry
         }
     }
 
+    /// <summary>Counts clients with a heartbeat inside the active window.</summary>
     public int ActiveClientCount
     {
         get
