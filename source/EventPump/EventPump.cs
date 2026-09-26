@@ -6,6 +6,7 @@ namespace EventPumpCore;
 /// <summary>Exposes the same event operations for local and global contexts.</summary>
 public interface IEventPump : IDisposable
 {
+    /// <summary>Provides event counts, logging controls, and delivery errors for this context.</summary>
     EventPumpDiagnostics Diagnostics { get; }
 
     EventMessage Publish(string name, object? payload = null);
@@ -24,6 +25,7 @@ public abstract class EventPumpContext : IEventPump
         pump = new Pump(options, global);
     }
 
+    /// <summary>Provides event counts, logging controls, and delivery errors for this context.</summary>
     public EventPumpDiagnostics Diagnostics => pump.Diagnostics;
 
     public EventMessage Publish(string name, object? payload = null)
@@ -79,6 +81,7 @@ internal sealed class Pump : IDisposable
     private readonly RemotePump? remote;
     private bool isDisposed;
 
+    /// <summary>Provides event counts, logging controls, and delivery errors for this pump.</summary>
     public EventPumpDiagnostics Diagnostics { get; }
 
     public IReadOnlyList<SubscriberRegistration> GetSubscribers()
