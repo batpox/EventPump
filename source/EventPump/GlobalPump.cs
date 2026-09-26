@@ -7,11 +7,17 @@ namespace EventPumpCore;
 /// <summary>Configures the GlobalPump service endpoints, journal, and diagnostics.</summary>
 public sealed class GlobalPumpSettings
 {
+    /// <summary>Sets the endpoint where the service accepts publish requests.</summary>
     public string PublishEndpoint { get; set; } = "tcp://127.0.0.1:51250";
+    /// <summary>Sets the endpoint where the service broadcasts accepted events.</summary>
     public string SubscribeEndpoint { get; set; } = "tcp://127.0.0.1:51251";
+    /// <summary>Sets the endpoint for subscriber registration and queries.</summary>
     public string ControlEndpoint { get; set; } = "tcp://127.0.0.1:51252";
+    /// <summary>Sets the file used to record accepted events before acknowledgment.</summary>
     public string JournalPath { get; set; } = "eventpump-journal.jsonl";
+    /// <summary>Reserves the option to enable LiveUi hosting in a future integration.</summary>
     public bool LiveUiEnabled { get; set; }
+    /// <summary>Configures diagnostic event logging for the service.</summary>
     public EventPumpLoggingOptions Logging { get; set; } = new();
 }
 
@@ -25,8 +31,11 @@ public sealed class GlobalPump : IDisposable
     private readonly FileStream journal;
     private readonly StreamWriter writer;
 
+    /// <summary>Exposes the service endpoint, journal, and logging settings.</summary>
     public GlobalPumpSettings Settings => settings;
+    /// <summary>Exposes event counts, logging controls, and service errors.</summary>
     public EventPumpDiagnostics Diagnostics => diagnostics;
+    /// <summary>Exposes registered clients, subscription patterns, and heartbeat status.</summary>
     public SubscriberRegistry Subscribers { get; } = new();
 
     /// <summary>Runs optional host integrations once per service polling cycle.</summary>
