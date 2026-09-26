@@ -5,17 +5,24 @@ namespace EventPumpCore;
 /// <summary>Configures the endpoints and diagnostics for one GlobalPumpClient.</summary>
 public sealed class EventPumpOptions
 {
+    /// <summary>Sets the GlobalPump endpoint used to publish events and receive acknowledgments.</summary>
     public string PublishEndpoint { get; set; } = "tcp://127.0.0.1:51250";
+    /// <summary>Sets the GlobalPump endpoint used to receive broadcasts.</summary>
     public string SubscribeEndpoint { get; set; } = "tcp://127.0.0.1:51251";
+    /// <summary>Sets the GlobalPump endpoint used for registration and subscriber queries.</summary>
     public string ControlEndpoint { get; set; } = "tcp://127.0.0.1:51252";
+    /// <summary>Configures diagnostic event logging for this client.</summary>
     public EventPumpLoggingOptions Logging { get; set; } = new();
 }
 
 /// <summary>Controls diagnostic event logging independently of journal persistence.</summary>
 public sealed class EventPumpLoggingOptions
 {
+    /// <summary>Enables diagnostic logging of matching events.</summary>
     public bool Enabled { get; set; }
+    /// <summary>Selects event names to log using a case-insensitive regular expression.</summary>
     public string EventPattern { get; set; } = ".*";
+    /// <summary>Includes JSON payloads in diagnostic log entries.</summary>
     public bool IncludePayload { get; set; }
 }
 
@@ -50,22 +57,28 @@ public sealed class EventPumpDiagnostics
         logging = initial;
     }
 
+    /// <summary>Counts events this context has published or the service has accepted.</summary>
     public long Published => Interlocked.Read(ref published);
+    /// <summary>Counts events dispatched to this context's subscribers.</summary>
     public long Received => Interlocked.Read(ref received);
+    /// <summary>Counts transport, handler, and diagnostic failures.</summary>
     public long Errors => Interlocked.Read(ref errors);
 
+    /// <summary>Enables or disables diagnostic event logging at runtime.</summary>
     public bool LoggingEnabled
     {
         get => Volatile.Read(ref logging).Enabled;
         set => Update(options => options.Enabled = value);
     }
 
+    /// <summary>Selects event names to log using a case-insensitive regular expression.</summary>
     public string EventPattern
     {
         get => Volatile.Read(ref logging).EventPattern;
         set => Update(options => options.EventPattern = value);
     }
 
+    /// <summary>Includes JSON payloads in diagnostic log entries.</summary>
     public bool IncludePayload
     {
         get => Volatile.Read(ref logging).IncludePayload;
