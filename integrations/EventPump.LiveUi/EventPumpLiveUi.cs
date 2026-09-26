@@ -32,10 +32,12 @@ public sealed class GlobalPumpTarget : ILiveUiTarget
         this.pump = pump;
     }
 
+    /// <summary>Identifies this monitoring target in LiveUi.</summary>
     public LiveUiTargetHeader LiveUi { get; } =
         new(nameof(GlobalPumpTarget), "GlobalPump");
 
     [global::LiveUi.Server.LiveUiAttribute("Publish endpoint", Group = "Endpoints", Description = "Read-only service setting.")]
+    /// <summary>Shows where the service accepts publish requests.</summary>
     public string PublishEndpoint
     {
         get => pump.Settings.PublishEndpoint;
@@ -43,6 +45,7 @@ public sealed class GlobalPumpTarget : ILiveUiTarget
     }
 
     [global::LiveUi.Server.LiveUiAttribute("Subscribe endpoint", Group = "Endpoints", Description = "Read-only service setting.")]
+    /// <summary>Shows where the service broadcasts events.</summary>
     public string SubscribeEndpoint
     {
         get => pump.Settings.SubscribeEndpoint;
@@ -50,6 +53,7 @@ public sealed class GlobalPumpTarget : ILiveUiTarget
     }
 
     [global::LiveUi.Server.LiveUiAttribute("Control endpoint", Group = "Endpoints", Description = "Read-only registration endpoint.")]
+    /// <summary>Shows where clients register and query subscriptions.</summary>
     public string ControlEndpoint
     {
         get => pump.Settings.ControlEndpoint;
@@ -57,6 +61,7 @@ public sealed class GlobalPumpTarget : ILiveUiTarget
     }
 
     [global::LiveUi.Server.LiveUiAttribute("Accepted events", Group = "Activity", Description = "Read-only counter.")]
+    /// <summary>Shows how many events the service has accepted.</summary>
     public string AcceptedEvents
     {
         get => pump.Diagnostics.Published.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -64,6 +69,7 @@ public sealed class GlobalPumpTarget : ILiveUiTarget
     }
 
     [global::LiveUi.Server.LiveUiAttribute("Errors", Group = "Activity", Description = "Read-only counter.")]
+    /// <summary>Shows how many service errors have been recorded.</summary>
     public string Errors
     {
         get => pump.Diagnostics.Errors.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -81,10 +87,12 @@ public sealed class SubscriberRegistryTarget : ILiveUiTarget
         this.registry = registry;
     }
 
+    /// <summary>Identifies this monitoring target in LiveUi.</summary>
     public LiveUiTargetHeader LiveUi { get; } =
         new(nameof(SubscriberRegistryTarget), "Global subscribers");
 
     [global::LiveUi.Server.LiveUiAttribute("Registered clients", Group = "Summary", Description = "Read-only count.")]
+    /// <summary>Shows the number of clients registered with the service.</summary>
     public int RegisteredClients
     {
         get => registry.ClientCount;
@@ -92,6 +100,7 @@ public sealed class SubscriberRegistryTarget : ILiveUiTarget
     }
 
     [global::LiveUi.Server.LiveUiAttribute("Active clients", Group = "Summary", Description = "Heartbeat within 15 seconds; read-only.")]
+    /// <summary>Shows the number of clients heard from within 15 seconds.</summary>
     public int ActiveClients
     {
         get => registry.ActiveClientCount;
@@ -100,6 +109,7 @@ public sealed class SubscriberRegistryTarget : ILiveUiTarget
 
     [global::LiveUi.Server.LiveUiAttribute("Subscriptions", Group = "Clients", Hint = "multiline", MaxLength = 16384,
         Description = "Client ID, process, patterns, seconds since last heartbeat and active state. Read-only.")]
+    /// <summary>Shows registered clients, patterns, heartbeat ages, and active states.</summary>
     public string Subscriptions
     {
         get
