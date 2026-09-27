@@ -65,6 +65,10 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
     <pre><code>dotnet run --project examples/SampleLocalPumpAndClients</code></pre>
     <p>The configurable host <code>source/EventPump.Service</code> uses <code>eventpump.json</code> and listens on ports 51250, 51251 and 51252. The samples use 51260, 51261 and 51262 so they can run alongside it.</p>
   </section>
+  <section id="layout">
+    <h2>Repository layout and license</h2>
+    <p>Library and service projects are in <code>source/</code>; runnable .NET and Python programs are in <code>examples/</code>; the smoke check is in <code>tests/</code>. The optional LiveUi adapter is in <code>integrations/</code> and requires the separate LiveUI checkout. This website lives in <code>docs/</code>. EventPump is licensed under the <a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">Apache License 2.0</a>; the library project declares <code>Apache-2.0</code> in NuGet metadata.</p>
+  </section>
   <section id="python">
     <h2>Python clients</h2>
     <p>The <a href="https://github.com/batpox/EventPump/tree/main/examples/python">pyzmq examples</a> talk directly to a GlobalPump service using its JSON wire format. They are examples, not a Python EventPump library. The envelope contains PascalCase <code>Id</code>, <code>Timestamp</code>, <code>Name</code>, <code>PayloadJson</code> and <code>Publisher</code> keys; <code>PayloadJson</code> is itself a JSON string or null.</p>
