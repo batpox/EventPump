@@ -45,3 +45,21 @@ For the optional [LiveUi integration](integrations/EventPump.LiveUi), check out 
 Local handlers execute synchronously on the publishing thread. A client subscribed through `GlobalPumpClient`, even in the publishing process, receives the event only after a round trip through `GlobalPump`. Global events are journaled before acknowledgment, but broadcasts are best effort: startup, disconnects, and slow consumers may lose messages. The journal has no replay or retention policy. Timed-out publishes have an unknown outcome and retries can duplicate events. There is no authentication, discovery, or failover. Registrations are observational; they do not guarantee broadcast delivery. Avoid critical control events until these are addressed.
 
 Diagnostics expose published/received/error counts, configurable logging and `Log`/`Error` events. `LiveUiEnabled` on service settings is reserved for future integration.
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `source/EventPump` | Local and global pump library |
+| `source/EventPump.Service` | Configurable standalone service |
+| `examples/` | .NET and Python runnable examples |
+| `integrations/EventPump.LiveUi` | Optional LiveUi adapter; requires a sibling `LiveUI` checkout |
+| `tests/EventPump.Smoke` | Standalone smoke checks |
+| `docs/` | GitHub Pages website and usage guide |
+| `eventpump.json`, `eventpump-client.json` | Example service and client settings |
+
+The standard library and service build through `EventPump.sln`; the optional LiveUi adapter is outside that solution because it references a separate repository. Source projects live under `source/`.
+
+## License
+
+EventPump is licensed under the [Apache License 2.0](LICENSE.txt). The library project declares `Apache-2.0` for NuGet packages.
