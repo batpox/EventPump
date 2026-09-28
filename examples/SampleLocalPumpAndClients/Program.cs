@@ -51,7 +51,7 @@ internal sealed class StatusDisplayClient : IDisposable
     private void OnTransition(EventMessage message)
     {
         var transition = message.GetPayload<StateTransition>();
-        Console.WriteLine($"Display: {transition?.Previous} → {transition?.Next}");
+        Console.WriteLine($"Display: {transition?.Previous} >> {transition?.Next}");
     }
 
     public void Dispose()

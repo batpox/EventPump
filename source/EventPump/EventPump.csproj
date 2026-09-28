@@ -6,8 +6,18 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/batpox/EventPump</RepositoryUrl>
+
+    <PackageId>EventPump</PackageId>
+    <Version>26.9.27</Version>
+    <Authors>Daniel T. Houck</Authors>
+    <Description>Local and cross-process event publishing for .NET 10.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NetMQ" Version="4.0.4.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>
