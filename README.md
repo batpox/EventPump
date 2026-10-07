@@ -4,7 +4,7 @@ EventPump uses the same `Publish` and `Subscribe` API in two contexts. `LocalPum
 
 An event carries a name and optional JSON payload. For example, `NewSection` may carry `StrandId` and `SectionId` so subscribers can look up further details. Names and subscription regular expressions are case-insensitive.
 
-Read the [EventPump-2026 architecture and migration document](docs/EventPump-2026.md) ([Word version](docs/EventPump-2026.docx)), the [website](docs/index.html), [architecture and usage guide](docs/guide.html), and [Python service examples](examples/python/README.md). GitHub Pages can serve the website from `main` / `docs`.
+Read the [EventPump-2026 architecture and migration document](docs/EventPump-2026.md) ([Word version](docs/EventPump-2026.docx)), the [website](docs/index.html), [architecture and usage guide](docs/guide.html), and [Python service examples](examples/python/README.md). The 2026 document includes a comparison and API migration map for the [May 2013 specification](docs/EventPump.docx), which is retained as a historical reference. GitHub Pages can serve the website from `main` / `docs`.
 
 ## Build
 
