@@ -22,6 +22,7 @@ internal sealed class RemotePump : IDisposable
     private string[] patterns = Array.Empty<string>();
     private bool disposed;
 
+    /// <summary>Starts the global broadcast receiver and registration heartbeat threads.</summary>
     public RemotePump(
         EventPumpOptions options,
         Action<EventMessage> dispatch,
@@ -48,6 +49,7 @@ internal sealed class RemotePump : IDisposable
         heartbeat.Start();
     }
 
+    /// <summary>Sends an event and waits up to five seconds for the service's acceptance acknowledgment.</summary>
     public void Publish(EventMessage message)
     {
         lock (publishGate)
@@ -75,6 +77,7 @@ internal sealed class RemotePump : IDisposable
         }
     }
 
+    /// <summary>Queries the control endpoint for a snapshot of registered clients.</summary>
     public IReadOnlyList<SubscriberRegistration> GetSubscribers()
     {
         using var socket = new RequestSocket();
@@ -103,6 +106,7 @@ internal sealed class RemotePump : IDisposable
             ?? Array.Empty<SubscriberRegistration>();
     }
 
+    /// <summary>Replaces the reported pattern set and refreshes the service registration.</summary>
     public void UpdateSubscriptions(string[] subscriptionPatterns)
     {
         lock (registrationGate)
@@ -209,6 +213,7 @@ internal sealed class RemotePump : IDisposable
         }
     }
 
+    /// <summary>Stops background threads, unregisters the client, and releases cancellation resources.</summary>
     public void Dispose()
     {
         lock (publishGate)
@@ -236,3 +241,4 @@ internal sealed class RemotePump : IDisposable
         stop.Dispose();
     }
 }
+

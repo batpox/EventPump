@@ -41,6 +41,7 @@ public sealed class GlobalPump : IDisposable
     /// <summary>Runs optional host integrations once per service polling cycle.</summary>
     public event Action? Tick;
 
+    /// <summary>Creates the service and opens its append-only journal using the supplied settings.</summary>
     public GlobalPump(GlobalPumpSettings settings)
     {
         this.settings = settings;
@@ -56,6 +57,7 @@ public sealed class GlobalPump : IDisposable
         writer = new StreamWriter(journal) { AutoFlush = true };
     }
 
+    /// <summary>Binds the endpoints and processes registrations and journaled publications until stopped.</summary>
     public void Run()
     {
         using var intake = new ResponseSocket();
@@ -145,11 +147,13 @@ public sealed class GlobalPump : IDisposable
         }
     }
 
+    /// <summary>Requests that the service polling loop stop.</summary>
     public void Stop()
     {
         stop.Cancel();
     }
 
+    /// <summary>Requests shutdown and releases the journal and cancellation resources.</summary>
     public void Dispose()
     {
         stop.Cancel();
@@ -158,3 +162,4 @@ public sealed class GlobalPump : IDisposable
         stop.Dispose();
     }
 }
+
