@@ -27,6 +27,11 @@ public sealed class EventPumpLoggingOptions
 }
 
 /// <summary>Captures a published event and its optional JSON payload.</summary>
+/// <param name="Id">Identifies this event envelope.</param>
+/// <param name="Timestamp">Records the publisher's UTC event creation time.</param>
+/// <param name="Name">Names the event for case-insensitive regex matching.</param>
+/// <param name="PayloadJson">Contains the serialized JSON payload, or null when no payload was supplied.</param>
+/// <param name="Publisher">Identifies the publishing process.</param>
 public sealed record EventMessage(
     Guid Id,
     DateTimeOffset Timestamp,
@@ -42,6 +47,9 @@ public sealed record EventMessage(
 }
 
 /// <summary>Reports an asynchronous delivery or transport error to the host.</summary>
+/// <param name="Timestamp">Records the UTC time the failure was reported.</param>
+/// <param name="Operation">Names the operation that failed.</param>
+/// <param name="Message">Contains the exception message reported by the failed operation.</param>
 public sealed record EventPumpError(DateTimeOffset Timestamp, string Operation, string Message);
 
 /// <summary>Exposes mutable diagnostics settings for a LiveUi adapter.</summary>
@@ -52,6 +60,7 @@ public sealed class EventPumpDiagnostics
     private long received;
     private long errors;
 
+    /// <summary>Creates diagnostic counters and logging controls using the supplied initial settings.</summary>
     public EventPumpDiagnostics(EventPumpLoggingOptions initial)
     {
         logging = initial;
@@ -85,21 +94,26 @@ public sealed class EventPumpDiagnostics
         set => Update(options => options.IncludePayload = value);
     }
 
+    /// <summary>Raises a formatted diagnostic entry for each logged event.</summary>
     public event Action<string>? Log;
+    /// <summary>Reports transport, handler, and logging failures without interrupting delivery.</summary>
     public event Action<EventPumpError>? Error;
 
+    /// <summary>Increments the published counter and logs the event when logging is enabled.</summary>
     public void PublishedEvent(EventMessage message)
     {
         Interlocked.Increment(ref published);
         Write(message);
     }
 
+    /// <summary>Increments the received counter and logs the event when logging is enabled.</summary>
     public void ReceivedEvent(EventMessage message)
     {
         Interlocked.Increment(ref received);
         Write(message);
     }
 
+    /// <summary>Increments the error counter and reports the failed operation to error subscribers.</summary>
     public void Failed(string operation, Exception exception)
     {
         Interlocked.Increment(ref errors);
@@ -176,3 +190,4 @@ public sealed class EventPumpDiagnostics
         Volatile.Write(ref logging, next);
     }
 }
+

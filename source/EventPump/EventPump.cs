@@ -9,8 +9,10 @@ public interface IEventPump : IDisposable
     /// <summary>Provides event counts, logging controls, and delivery errors for this context.</summary>
     EventPumpDiagnostics Diagnostics { get; }
 
+    /// <summary>Publishes an event with an optional JSON-serialized payload and returns its envelope.</summary>
     EventMessage Publish(string name, object? payload = null);
 
+    /// <summary>Adds a case-insensitive regex handler and returns a token that removes this registration.</summary>
     IDisposable Subscribe(string pattern, Action<EventMessage> handler);
 }
 
@@ -19,6 +21,7 @@ public abstract class EventPumpContext : IEventPump
 {
     private readonly Pump pump;
 
+    /// <summary>Creates an independent event context using the selected local or global transport.</summary>
     protected EventPumpContext(EventPumpOptions options, bool global)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -28,21 +31,25 @@ public abstract class EventPumpContext : IEventPump
     /// <summary>Provides event counts, logging controls, and delivery errors for this context.</summary>
     public EventPumpDiagnostics Diagnostics => pump.Diagnostics;
 
+    /// <summary>Publishes locally on the calling thread or waits for global acceptance, then returns the envelope.</summary>
     public EventMessage Publish(string name, object? payload = null)
     {
         return pump.Publish(name, payload);
     }
 
+    /// <summary>Adds a case-insensitive regex handler and returns a token that removes this registration.</summary>
     public IDisposable Subscribe(string pattern, Action<EventMessage> handler)
     {
         return pump.Subscribe(pattern, handler);
     }
 
+    /// <summary>Queries the global service for registered clients and their heartbeat status.</summary>
     protected IReadOnlyList<SubscriberRegistration> GetRegisteredSubscribers()
     {
         return pump.GetSubscribers();
     }
 
+    /// <summary>Removes subscriptions and releases the context's transport resources.</summary>
     public void Dispose()
     {
         pump.Dispose();
@@ -52,6 +59,7 @@ public abstract class EventPumpContext : IEventPump
 /// <summary>Delivers events synchronously to subscribers in this process only.</summary>
 public sealed class LocalPump : EventPumpContext
 {
+    /// <summary>Creates an independent local pump with optional diagnostic logging settings.</summary>
     public LocalPump(EventPumpLoggingOptions? logging = null)
         : base(new EventPumpOptions { Logging = logging ?? new EventPumpLoggingOptions() }, false)
     {
@@ -67,6 +75,7 @@ public sealed class GlobalPumpClient : EventPumpContext
         return GetRegisteredSubscribers();
     }
 
+    /// <summary>Connects to a global service using the supplied options or default loopback endpoints.</summary>
     public GlobalPumpClient(EventPumpOptions? options = null)
         : base(options ?? new EventPumpOptions(), true)
     {
@@ -84,6 +93,7 @@ internal sealed class Pump : IDisposable
     /// <summary>Provides event counts, logging controls, and delivery errors for this pump.</summary>
     public EventPumpDiagnostics Diagnostics { get; }
 
+    /// <summary>Queries the global service for registered clients and their heartbeat status.</summary>
     public IReadOnlyList<SubscriberRegistration> GetSubscribers()
     {
         if (remote is null)
@@ -94,6 +104,7 @@ internal sealed class Pump : IDisposable
         return remote.GetSubscribers();
     }
 
+    /// <summary>Creates subscription storage and diagnostics with an optional global transport.</summary>
     public Pump(EventPumpOptions options, bool global)
     {
         Diagnostics = new EventPumpDiagnostics(options.Logging);
@@ -104,6 +115,7 @@ internal sealed class Pump : IDisposable
         }
     }
 
+    /// <summary>Publishes locally on the calling thread or waits for global acceptance, then returns the envelope.</summary>
     public EventMessage Publish(string name, object? payload)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -141,6 +153,7 @@ internal sealed class Pump : IDisposable
         return message;
     }
 
+    /// <summary>Adds a case-insensitive regex handler and returns a token that removes this registration.</summary>
     public IDisposable Subscribe(string pattern, Action<EventMessage> handler)
     {
         ArgumentNullException.ThrowIfNull(pattern);
@@ -211,6 +224,7 @@ internal sealed class Pump : IDisposable
         }
     }
 
+    /// <summary>Removes subscriptions and releases the context's transport resources.</summary>
     public void Dispose()
     {
         lock (gate)
@@ -234,9 +248,12 @@ internal sealed class Pump : IDisposable
     {
         private int disposed;
 
+        /// <summary>Gets the case-insensitive expression used to match event names.</summary>
         public Regex Pattern { get; } = pattern;
+        /// <summary>Gets the callback invoked for each matching event.</summary>
         public Action<EventMessage> Handler { get; } = handler;
 
+        /// <summary>Removes this subscription once, even when disposed repeatedly.</summary>
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 0)
@@ -246,3 +263,4 @@ internal sealed class Pump : IDisposable
         }
     }
 }
+

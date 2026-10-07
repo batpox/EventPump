@@ -14,4 +14,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build EventPump.sln --configuration Release
+      - run: dotnet pack source/EventPump/EventPump.csproj --configuration Release --no-build --output artifacts/packages
+      - run: python3 tools/verify_api_docs.py
       - run: dotnet run --project tests/EventPump.Smoke --configuration Release
+
