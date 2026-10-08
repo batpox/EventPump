@@ -49,6 +49,9 @@ public abstract class EventPumpContext : IEventPump
         return pump.GetSubscribers();
     }
 
+    /// <summary>Registers a heartbeat-thread callback after subscriptions are restored for each detected server instance.</summary>
+    protected IDisposable RegisterServerStart(Action<Guid> handler) => pump.OnServerStart(handler);
+
     /// <summary>Removes subscriptions and releases the context's transport resources.</summary>
     public void Dispose()
     {
@@ -69,6 +72,9 @@ public sealed class LocalPump : EventPumpContext
 /// <summary>Connects this process to one GlobalPump service for shared events.</summary>
 public sealed class GlobalPumpClient : EventPumpContext
 {
+    /// <summary>Registers a heartbeat-thread callback on first connection and each new server instance, returning a removal token.</summary>
+    public IDisposable OnServerStart(Action<Guid> handler) => RegisterServerStart(handler);
+
     /// <summary>Lists service-reported clients and their last heartbeat; not a delivery receipt.</summary>
     public IReadOnlyList<SubscriberRegistration> GetSubscribers()
     {
@@ -92,6 +98,19 @@ internal sealed class Pump : IDisposable
 
     /// <summary>Provides event counts, logging controls, and delivery errors for this pump.</summary>
     public EventPumpDiagnostics Diagnostics { get; }
+
+    /// <summary>Registers a recovery callback with the global transport.</summary>
+    public IDisposable OnServerStart(Action<Guid> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(isDisposed, this);
+        }
+
+        return (remote ?? throw new InvalidOperationException("Local pumps have no server lifecycle."))
+            .OnServerStart(handler);
+    }
 
     /// <summary>Queries the global service for registered clients and their heartbeat status.</summary>
     public IReadOnlyList<SubscriberRegistration> GetSubscribers()
@@ -217,7 +236,7 @@ internal sealed class Pump : IDisposable
                     subscription.Handler(message);
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
             {
                 Diagnostics.Failed("Handler", ex);
             }
@@ -263,4 +282,5 @@ internal sealed class Pump : IDisposable
         }
     }
 }
+
 

@@ -118,16 +118,17 @@ public sealed class EventPumpDiagnostics
     {
         Interlocked.Increment(ref errors);
 
-        try
+        var error = new EventPumpError(DateTimeOffset.UtcNow, operation, exception.Message);
+        foreach (Action<EventPumpError> observer in Error?.GetInvocationList() ?? Array.Empty<Delegate>())
         {
-            Error?.Invoke(new EventPumpError(
-                DateTimeOffset.UtcNow,
-                operation,
-                exception.Message));
-        }
-        catch
-        {
-            // Diagnostics must not stop delivery.
+            try
+            {
+                observer(error);
+            }
+            catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
+            {
+                // A diagnostic observer must not block the remaining observers or delivery.
+            }
         }
     }
 
@@ -190,4 +191,5 @@ public sealed class EventPumpDiagnostics
         Volatile.Write(ref logging, next);
     }
 }
+
 

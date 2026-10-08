@@ -20,7 +20,10 @@ internal sealed class RemotePump : IDisposable
     private readonly string process = Environment.ProcessPath ?? "unknown";
 
     private string[] patterns = Array.Empty<string>();
-    private bool disposed;
+    private volatile bool disposed;
+    private readonly List<ServerStartRegistration> recoveryHandlers = new();
+    private Guid serverInstanceId;
+    private int runningThreads = 2;
 
     /// <summary>Starts the global broadcast receiver and registration heartbeat threads.</summary>
     public RemotePump(
@@ -33,13 +36,13 @@ internal sealed class RemotePump : IDisposable
         this.dispatch = dispatch;
         this.diagnostics = diagnostics;
 
-        receiver = new Thread(() => Receive(options.SubscribeEndpoint))
+        receiver = new Thread(() => RunBackground(() => Receive(options.SubscribeEndpoint)))
         {
             IsBackground = true,
             Name = "EventPump receiver"
         };
 
-        heartbeat = new Thread(SendHeartbeats)
+        heartbeat = new Thread(() => RunBackground(SendHeartbeats))
         {
             IsBackground = true,
             Name = "EventPump heartbeat"
@@ -47,6 +50,43 @@ internal sealed class RemotePump : IDisposable
 
         receiver.Start();
         heartbeat.Start();
+    }
+
+    /// <summary>Registers a callback for the current and subsequent detected server instances.</summary>
+    public IDisposable OnServerStart(Action<Guid> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        lock (registrationGate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            var registration = new ServerStartRegistration(handler, RemoveRecovery);
+            recoveryHandlers.Add(registration);
+            return registration;
+        }
+    }
+
+    private void RemoveRecovery(ServerStartRegistration registration)
+    {
+        lock (registrationGate)
+        {
+            recoveryHandlers.Remove(registration);
+        }
+    }
+
+    private void RunBackground(Action work)
+    {
+        try
+        {
+            work();
+        }
+        finally
+        {
+            // A callback may dispose its own client; keep cancellation alive until both threads exit.
+            if (Interlocked.Decrement(ref runningThreads) == 0)
+            {
+                stop.Dispose();
+            }
+        }
     }
 
     /// <summary>Sends an event and waits up to five seconds for the service's acceptance acknowledgment.</summary>
@@ -125,11 +165,40 @@ internal sealed class RemotePump : IDisposable
     {
         while (!stop.IsCancellationRequested)
         {
+            ServerStartRegistration[] notify = Array.Empty<ServerStartRegistration>();
+            Guid instance = Guid.Empty;
             lock (registrationGate)
             {
                 if (!disposed)
                 {
-                    SendControl(unregister: false);
+                    var acknowledged = SendControl(unregister: false);
+                    instance = acknowledged ? serverInstanceId : Guid.Empty;
+                    if (instance != Guid.Empty)
+                    {
+                        notify = recoveryHandlers.Where(handler => handler.LastInstance != instance).ToArray();
+                        foreach (var handler in notify)
+                        {
+                            handler.LastInstance = instance;
+                        }
+                    }
+                }
+            }
+
+            // No transport or registration locks are held while application recovery runs.
+            foreach (var registration in notify)
+            {
+                if (disposed || registration.IsDisposed)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    registration.Handler(instance);
+                }
+                catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
+                {
+                    diagnostics.Failed("ServerStart", ex);
                 }
             }
 
@@ -140,11 +209,12 @@ internal sealed class RemotePump : IDisposable
         }
     }
 
-    private void SendControl(bool unregister)
+    private bool SendControl(bool unregister)
     {
         try
         {
-            var request = new SubscriberControlRequest(clientId, process, patterns, unregister);
+            var request = new SubscriberControlRequest(
+                clientId, process, patterns, unregister, IncludeServerInstance: true);
             using var socket = new RequestSocket();
             socket.Options.Linger = TimeSpan.Zero;
             socket.Connect(controlEndpoint);
@@ -155,17 +225,40 @@ internal sealed class RemotePump : IDisposable
                 throw new TimeoutException("GlobalPump registration did not acknowledge this client.");
             }
 
-            if (reply != clientId.ToString("D"))
+            // Older servers return only the client UUID; registration still works without restart detection.
+            if (Guid.TryParse(reply, out var legacyId) && legacyId == clientId)
+            {
+                serverInstanceId = Guid.Empty;
+                return true;
+            }
+
+            if (reply.StartsWith("ERROR:", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException($"GlobalPump rejected registration: {reply}");
             }
+
+            var acknowledgment = JsonSerializer.Deserialize<SubscriberControlReply>(reply);
+            if (acknowledgment is null || acknowledgment.ClientId != clientId || acknowledgment.ServerInstanceId == Guid.Empty)
+            {
+                throw new InvalidDataException("Invalid GlobalPump registration acknowledgment.");
+            }
+
+            if (!unregister)
+            {
+                // The server accepted the full pattern set before sending this acknowledgment.
+                serverInstanceId = acknowledgment.ServerInstanceId;
+            }
+
+            return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
         {
             if (!stop.IsCancellationRequested)
             {
                 diagnostics.Failed("Registration", ex);
             }
+
+            return false;
         }
     }
 
@@ -195,13 +288,13 @@ internal sealed class RemotePump : IDisposable
                             dispatch(message);
                         }
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
                     {
                         diagnostics.Failed("Receive", ex);
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
             {
                 diagnostics.Failed("Connection", ex);
 
@@ -218,6 +311,10 @@ internal sealed class RemotePump : IDisposable
     {
         lock (publishGate)
         {
+            if (disposed)
+            {
+                return;
+            }
             disposed = true;
         }
 
@@ -231,6 +328,7 @@ internal sealed class RemotePump : IDisposable
         lock (registrationGate)
         {
             SendControl(unregister: true);
+            recoveryHandlers.Clear();
         }
 
         if (Thread.CurrentThread != receiver)
@@ -238,7 +336,27 @@ internal sealed class RemotePump : IDisposable
             receiver.Join(TimeSpan.FromSeconds(2));
         }
 
-        stop.Dispose();
+    }
+
+    private sealed class ServerStartRegistration(Action<Guid> handler, Action<ServerStartRegistration> remove) : IDisposable
+    {
+        private int disposed;
+        /// <summary>Gets the recovery callback invoked on the heartbeat thread.</summary>
+        public Action<Guid> Handler { get; } = handler;
+        /// <summary>Tracks the most recent instance notified to this registration.</summary>
+        public Guid LastInstance { get; set; }
+        /// <summary>Indicates whether the registration token has been disposed.</summary>
+        public bool IsDisposed => Volatile.Read(ref disposed) != 0;
+
+        /// <summary>Removes this recovery registration once.</summary>
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) == 0)
+            {
+                remove(this);
+            }
+        }
     }
 }
+
 
