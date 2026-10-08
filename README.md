@@ -1,5 +1,7 @@
 # EventPump prototype (.NET 10)
 
+See [server restart recovery](docs/server-recovery.md) for automatic subscription restoration, `OnServerStart` callbacks, wire compatibility, and server exception boundaries.
+
 EventPump uses the same `Publish` and `Subscribe` API in two contexts. `LocalPump` delivers within one process; `GlobalPumpClient` connects to a separate `GlobalPump` service process. Each context has independent subscriptions. A process may create several instances and connect to more than one service.
 
 An event carries a name and optional JSON payload. For example, `NewSection` may carry `StrandId` and `SectionId` so subscribers can look up further details. Names and subscription regular expressions are case-insensitive.
@@ -63,3 +65,4 @@ The standard library and service build through `EventPump.sln`; the optional Liv
 ## License
 
 EventPump is licensed under the [Apache License 2.0](LICENSE.txt). The library project declares `Apache-2.0` for NuGet packages.
+

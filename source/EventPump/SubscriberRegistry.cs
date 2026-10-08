@@ -110,5 +110,10 @@ internal sealed record SubscriberControlRequest(
     string Process,
     string[] Patterns,
     bool Unregister = false,
-    bool List = false);
+    bool List = false,
+    bool IncludeServerInstance = false);
+
+/// <summary>Confirms registration and identifies the currently running server instance.</summary>
+internal sealed record SubscriberControlReply(Guid ClientId, Guid ServerInstanceId);
+
 
