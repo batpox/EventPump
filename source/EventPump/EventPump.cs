@@ -81,7 +81,7 @@ public sealed class GlobalPumpClient : EventPumpContext
         return GetRegisteredSubscribers();
     }
 
-    /// <summary>Connects to a global service using the supplied options or default loopback endpoints.</summary>
+    /// <summary>Connects to a global service using registry discovery by default or explicitly configured endpoints when discovery is disabled.</summary>
     public GlobalPumpClient(EventPumpOptions? options = null)
         : base(options ?? new EventPumpOptions(), true)
     {
@@ -282,5 +282,6 @@ internal sealed class Pump : IDisposable
         }
     }
 }
+
 
 

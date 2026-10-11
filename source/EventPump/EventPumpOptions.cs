@@ -11,6 +11,8 @@ public sealed class EventPumpOptions
     public string SubscribeEndpoint { get; set; } = "tcp://127.0.0.1:51251";
     /// <summary>Sets the GlobalPump endpoint used for registration and subscriber queries.</summary>
     public string ControlEndpoint { get; set; } = "tcp://127.0.0.1:51252";
+    /// <summary>Configures global endpoint discovery and automatic local registry recovery.</summary>
+    public EventPumpDiscoveryOptions Discovery { get; set; } = new();
     /// <summary>Configures diagnostic event logging for this client.</summary>
     public EventPumpLoggingOptions Logging { get; set; } = new();
 }
@@ -191,5 +193,6 @@ public sealed class EventPumpDiagnostics
         Volatile.Write(ref logging, next);
     }
 }
+
 
 

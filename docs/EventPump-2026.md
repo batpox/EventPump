@@ -323,3 +323,8 @@ Microsoft installation guidance: https://learn.microsoft.com/en-us/dotnet/core/i
 ZeroMQ socket model: https://zeromq.org/socket-api/; TCP transport: https://api.zeromq.org/4-2:zmq-tcp; ZMTP: https://rfc.zeromq.org/spec/37/; Python binding: https://zeromq.org/languages/python/.
 
 EventPump is licensed under Apache License 2.0. Consult LICENSE.txt and THIRD-PARTY-NOTICES.md for the repository and dependency notices.
+
+
+## Automatic global discovery
+
+GlobalPump advertises its bound endpoints through metalTools and GlobalPumpClient resolves them by service name. The shared local DiscoveryHost starts and recovers automatically; LocalPump remains independent. See [automatic discovery](https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md) for configuration, explicit endpoint mode, deployment, and recovery tests.

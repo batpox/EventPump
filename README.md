@@ -66,3 +66,8 @@ The standard library and service build through `EventPump.sln`; the optional Liv
 
 EventPump is licensed under the [Apache License 2.0](LICENSE.txt). The library project declares `Apache-2.0` for NuGet packages.
 
+
+
+## Automatic global discovery
+
+GlobalPump advertises its bound endpoints through metalTools and GlobalPumpClient resolves them by service name. The shared local DiscoveryHost starts and recovers automatically; LocalPump remains independent. See [automatic discovery](https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md) for configuration, explicit endpoint mode, deployment, and recovery tests.

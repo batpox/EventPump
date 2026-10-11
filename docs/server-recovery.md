@@ -36,3 +36,8 @@ The server replies after registering the full pattern set. Unregister requests c
 Malformed publications and control requests are logged and receive one error reply. Monitoring observers are isolated so one failure does not skip the others. Diagnostic error observers are also isolated. Recoverable NetMQ receive, reply, and broadcast failures are logged; affected sockets are recreated on the service thread. A broadcast error after acceptance never attempts a second REP reply.
 
 Endpoint bind/rebind and journal write/flush failures are critical: they are logged and propagate to the host, which exits with failure so a supervisor can restart it. No acceptance acknowledgment is sent before a successful journal flush. Process failures such as out-of-memory errors are not routine request errors. Service examples detach console cancellation handlers and dispose resources after `Run` exits. Hosts must call `Stop`, wait for `Run` to finish, and then dispose the pump.
+
+
+## Automatic global discovery
+
+GlobalPump advertises its bound endpoints through metalTools and GlobalPumpClient resolves them by service name. The shared local DiscoveryHost starts and recovers automatically; LocalPump remains independent. See [automatic discovery](https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md) for configuration, explicit endpoint mode, deployment, and recovery tests.

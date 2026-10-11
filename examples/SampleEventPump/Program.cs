@@ -4,6 +4,7 @@ try
 {
     var settings = new GlobalPumpSettings
     {
+        Discovery = new() { ServiceName = "SampleEventPump" },
         PublishEndpoint = "tcp://127.0.0.1:51260",
         SubscribeEndpoint = "tcp://127.0.0.1:51261",
         ControlEndpoint = "tcp://127.0.0.1:51262",
@@ -45,3 +46,4 @@ catch (Exception error) when (error is not OutOfMemoryException and not StackOve
     Console.Error.WriteLine($"Server startup failed: {error}");
     Environment.ExitCode = 1;
 }
+

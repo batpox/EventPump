@@ -17,6 +17,8 @@ public sealed class GlobalPumpSettings
     public string JournalPath { get; set; } = "eventpump-journal.jsonl";
     /// <summary>Reserves the option to enable LiveUi hosting in a future integration.</summary>
     public bool LiveUiEnabled { get; set; }
+    /// <summary>Configures global endpoint advertisement and automatic local registry recovery.</summary>
+    public EventPumpDiscoveryOptions Discovery { get; set; } = new();
     /// <summary>Configures diagnostic event logging for the service.</summary>
     public EventPumpLoggingOptions Logging { get; set; } = new();
 }
@@ -75,11 +77,13 @@ public sealed class GlobalPump : IDisposable
         ResponseSocket? intake = null;
         ResponseSocket? control = null;
         PublisherSocket? outbound = null;
+        PumpAdvertisements? advertisements = null;
         try
         {
             intake = OpenResponse(settings.PublishEndpoint);
             control = OpenResponse(settings.ControlEndpoint);
             outbound = OpenPublisher();
+            if (settings.Discovery.Enabled) advertisements = new PumpAdvertisements(settings, ServerInstanceId, diagnostics);
 
             while (!stop.IsCancellationRequested)
             {
@@ -149,6 +153,7 @@ public sealed class GlobalPump : IDisposable
         }
         finally
         {
+            advertisements?.Dispose();
             intake?.Dispose();
             control?.Dispose();
             outbound?.Dispose();
@@ -273,5 +278,6 @@ public sealed class GlobalPump : IDisposable
         stop.Dispose();
     }
 }
+
 
 
