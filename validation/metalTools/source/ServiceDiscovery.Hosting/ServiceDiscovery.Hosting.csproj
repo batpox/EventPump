@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>metalTools.ServiceDiscovery.Hosting</PackageId>
+    <AssemblyName>metalTools.ServiceDiscovery.Hosting</AssemblyName>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Optional .NET Generic Host integration for metalTools.ServiceDiscovery.</Description>
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ServiceDiscovery/ServiceDiscovery.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
+

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>metalTools.ConnectionManagement.NetMq</PackageId>
+    <AssemblyName>metalTools.ConnectionManagement.NetMq</AssemblyName>
+    <RootNamespace>metalTools.ConnectionManagement.NetMq</RootNamespace>
+    <Description>NetMQ request ownership, discovery, heartbeat supervision and client session leases for .NET 10.</Description>
+    <PackageTags>metalTools NetMQ connection discovery heartbeat session reconnect</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NetMQ" />
+    <ProjectReference Include="../PortDiscovery/PortDiscovery.csproj" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
+

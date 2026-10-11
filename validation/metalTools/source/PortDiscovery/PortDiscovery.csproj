@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>metalTools.PortDiscovery</PackageId>
+    <AssemblyName>metalTools.PortDiscovery</AssemblyName>
+    <RootNamespace>metalTools.PortDiscovery</RootNamespace>
+    <Title>metalTools.PortDiscovery</Title>
+    <Description>Select and bind a TCP port within a validated range using the caller's transport for .NET 10.</Description>
+    <PackageTags>metalTools PortDiscovery tcp ports candidate-range binding</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    
+  </ItemGroup>
+</Project>
+

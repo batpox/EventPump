@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>true</IsPackable>
+    <PackageId>metalTools.DiscoveryHost</PackageId>
+    <Description>Deploys the independent .NET 10 discovery host beside applications for automatic local startup.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);CollectDiscoveryHost</TargetsForTfmSpecificContentInPackage>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../ServiceDiscovery.Hosting/ServiceDiscovery.Hosting.csproj" /></ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
+    <ProjectReference Include="../LoggerLite.Hosting/LoggerLite.Hosting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="metalTools.DiscoveryHost.targets" Pack="true" PackagePath="buildTransitive/metalTools.DiscoveryHost.targets" />
+  </ItemGroup>
+  <Target Name="CollectDiscoveryHost">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(TargetDir)**/*.dll;$(TargetDir)**/*.json;$(TargetDir)**/*.xml">
+        <PackagePath>tools/net10.0/%(RecursiveDir)</PackagePath>
+      </TfmSpecificPackageFile>
+    </ItemGroup>
+  </Target>
+</Project>
+
+
+

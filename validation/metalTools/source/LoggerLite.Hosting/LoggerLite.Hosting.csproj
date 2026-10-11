@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>metalTools.LoggerLite.Hosting</PackageId>
+    <AssemblyName>metalTools.LoggerLite.Hosting</AssemblyName>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Optional .NET Generic Host integration for metalTools.LoggerLite.</Description>
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LoggerLite/LoggerLite.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
+

@@ -1,0 +1,11 @@
+<Solution>
+<Project Path="source/ConnectionManagement.NetMq/ConnectionManagement.NetMq.csproj" />
+<Project Path="source/DiscoveryHost/DiscoveryHost.csproj" />
+<Project Path="source/LoggerLite/LoggerLite.csproj" />
+<Project Path="source/LoggerLite.Hosting/LoggerLite.Hosting.csproj" />
+<Project Path="source/PortDiscovery/PortDiscovery.csproj" />
+<Project Path="source/ServiceDiscovery/ServiceDiscovery.csproj" />
+<Project Path="source/ServiceDiscovery.Hosting/ServiceDiscovery.Hosting.csproj" />
+<Project Path="source/StateMachine/StateMachine.csproj" />
+<Project Path="source/metalTools/metalTools.csproj" />
+</Solution>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>metalTools.StateMachine</PackageId>
+    <AssemblyName>metalTools.StateMachine</AssemblyName>
+    <RootNamespace>metalTools.StateMachine</RootNamespace>
+    <Title>metalTools.StateMachine</Title>
+    <Description>Class-based state machines with enter, update, exit and validated transitions for .NET 10.</Description>
+    <PackageTags>metalTools StateMachine states transitions simulation</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    
+  </ItemGroup>
+</Project>
+

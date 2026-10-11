@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>metalTools</PackageId>
+    <Title>metalTools</Title>
+    <Description>Convenience package for LoggerLite, PortDiscovery, StateMachine and ServiceDiscovery.</Description>
+    <PackageTags>metalTools LoggerLite PortDiscovery StateMachine ServiceDiscovery logging ports states</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IncludeSymbols>false</IncludeSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LoggerLite/LoggerLite.csproj" />
+    <ProjectReference Include="../PortDiscovery/PortDiscovery.csproj" />
+    <ProjectReference Include="../StateMachine/StateMachine.csproj" />
+    <ProjectReference Include="../ServiceDiscovery/ServiceDiscovery.csproj" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
+
