@@ -8,17 +8,26 @@
     <RepositoryUrl>https://github.com/batpox/EventPump</RepositoryUrl>
 
     <PackageId>EventPump</PackageId>
-    <Version>26.9.27</Version>
+    <Version>26.10.11.1</Version>
     <Authors>Daniel T. Houck</Authors>
     <Description>Local and cross-process event publishing for .NET 10.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
 
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="metalTools.ServiceDiscovery.Hosting" Version="26.10.11.1" />
+    <PackageReference Include="metalTools.DiscoveryHost" Version="26.10.11.1" />
     <PackageReference Include="NetMQ" Version="4.0.4.3" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <!-- Keep deployment assets supplied by the shared dependency out of this package. -->
+  <Target Name="ExcludeDiscoveryHostDeploymentFilesFromPackage" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <Content Update="@(Content)" Condition="$([System.String]::Copy('%(Content.Link)').StartsWith('discovery/'))" Pack="false" />
+    </ItemGroup>
+  </Target>
 </Project>
+

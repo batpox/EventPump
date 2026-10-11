@@ -17,6 +17,7 @@ var settings = new GlobalPumpSettings
     PublishEndpoint = $"tcp://127.0.0.1:{ports[0]}",
     SubscribeEndpoint = $"tcp://127.0.0.1:{ports[1]}",
     ControlEndpoint = $"tcp://127.0.0.1:{ports[2]}",
+    Discovery = new() { Enabled = false },
     JournalPath = journal
 };
 
@@ -27,6 +28,7 @@ try
 {
     var options = new EventPumpOptions
     {
+        Discovery = new() { Enabled = false },
         PublishEndpoint = settings.PublishEndpoint,
         SubscribeEndpoint = settings.SubscribeEndpoint,
         ControlEndpoint = settings.ControlEndpoint
@@ -179,4 +181,5 @@ static string Request(string endpoint, string json)
 }
 
 internal sealed record SectionIds(int StrandId, int SectionId);
+
 

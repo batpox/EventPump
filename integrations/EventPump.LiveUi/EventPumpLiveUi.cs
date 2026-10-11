@@ -1,6 +1,6 @@
 using EventPumpCore;
 using LiveUi.Server;
-using LiveUi.Shared;
+using LiveUi.Core;
 using System.Text.Json;
 
 namespace EventPump.LiveUi;
@@ -13,7 +13,13 @@ public static class EventPumpLiveUi
     {
         ArgumentNullException.ThrowIfNull(pump);
 
-        var server = new LiveUiServer(settings ?? new LiveUiServerSettings());
+        var server = new LiveUiServer(settings ?? new LiveUiServerSettings
+        {
+            DiscoveryHost = pump.Settings.Discovery.Host,
+            DiscoveryPort = pump.Settings.Discovery.Port,
+            DiscoveryLaunch = pump.Settings.Discovery.Launch,
+            ServiceName = pump.Settings.Discovery.ServiceName + "/LiveUi"
+        });
         server.CreateAndRegisterTarget(new GlobalPumpTarget(pump));
         server.CreateAndRegisterTarget(new SubscriberRegistryTarget(pump.Subscribers));
         server.StartLiveUiServer();
@@ -132,4 +138,5 @@ public sealed class SubscriberRegistryTarget : ILiveUiTarget
         set => throw new NotSupportedException("This is a read-only status value.");
     }
 }
+
 

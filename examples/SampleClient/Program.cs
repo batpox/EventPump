@@ -2,6 +2,7 @@ using EventPumpCore;
 
 var options = new EventPumpOptions
 {
+    Discovery = new() { ServiceName = "SampleEventPump" },
     PublishEndpoint = "tcp://127.0.0.1:51260",
     SubscribeEndpoint = "tcp://127.0.0.1:51261",
     ControlEndpoint = "tcp://127.0.0.1:51262"
@@ -37,6 +38,7 @@ using var recovery = global.OnServerStart(instanceId =>
     // Do not call Subscribe again here or automatically retry publications with unknown outcomes.
 });
 
+Console.WriteLine("DiscoveryHost starts automatically; waiting for SampleEventPump if necessary.");
 Console.WriteLine("SampleClient is subscribed. Press Enter to publish, l to list subscribers, or q to quit.");
 Console.WriteLine("Run another SampleClient process to see the same global events.");
 
@@ -86,4 +88,5 @@ while (true)
 }
 
 internal sealed record NewSectionIds(int StrandId, int SectionId);
+
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using metalTools.ServiceDiscovery;
 using NetMQ;
 using NetMQ.Sockets;
 
@@ -7,8 +8,10 @@ namespace EventPumpCore;
 /// <summary>Connects a process to a GlobalPump for publishing, receiving and registration.</summary>
 internal sealed class RemotePump : IDisposable
 {
-    private readonly string publishEndpoint;
-    private readonly string controlEndpoint;
+    private PumpEndpoints? endpoints;
+    private readonly DiscoveryClient? discovery;
+    private readonly string serviceName;
+    private readonly object discoveryGate = new();
     private readonly CancellationTokenSource stop = new();
     private readonly Thread receiver;
     private readonly Thread heartbeat;
@@ -31,12 +34,15 @@ internal sealed class RemotePump : IDisposable
         Action<EventMessage> dispatch,
         EventPumpDiagnostics diagnostics)
     {
-        publishEndpoint = options.PublishEndpoint;
-        controlEndpoint = options.ControlEndpoint;
+        serviceName = options.Discovery.ServiceName;
+        if (options.Discovery.Enabled)
+            discovery = DiscoveryService.At(options.Discovery.Host, options.Discovery.Port)
+                .WithAutomaticStartup(options.Discovery.Launch);
+        else endpoints = new PumpEndpoints(options.PublishEndpoint, options.SubscribeEndpoint, options.ControlEndpoint);
         this.dispatch = dispatch;
         this.diagnostics = diagnostics;
 
-        receiver = new Thread(() => RunBackground(() => Receive(options.SubscribeEndpoint)))
+        receiver = new Thread(() => RunBackground(() => Receive()))
         {
             IsBackground = true,
             Name = "EventPump receiver"
@@ -84,6 +90,7 @@ internal sealed class RemotePump : IDisposable
             // A callback may dispose its own client; keep cancellation alive until both threads exit.
             if (Interlocked.Decrement(ref runningThreads) == 0)
             {
+                discovery?.Dispose();
                 stop.Dispose();
             }
         }
@@ -101,7 +108,7 @@ internal sealed class RemotePump : IDisposable
 
             using var socket = new RequestSocket();
             socket.Options.Linger = TimeSpan.Zero;
-            socket.Connect(publishEndpoint);
+            socket.Connect(GetEndpoints().Publish);
             socket.SendFrame(JsonSerializer.Serialize(message));
 
             if (!socket.TryReceiveFrameString(TimeSpan.FromSeconds(5), out var reply))
@@ -122,7 +129,7 @@ internal sealed class RemotePump : IDisposable
     {
         using var socket = new RequestSocket();
         socket.Options.Linger = TimeSpan.Zero;
-        socket.Connect(controlEndpoint);
+        socket.Connect(GetEndpoints().Control);
 
         var request = new SubscriberControlRequest(
             clientId,
@@ -217,7 +224,9 @@ internal sealed class RemotePump : IDisposable
                 clientId, process, patterns, unregister, IncludeServerInstance: true);
             using var socket = new RequestSocket();
             socket.Options.Linger = TimeSpan.Zero;
-            socket.Connect(controlEndpoint);
+            var current = unregister ? Volatile.Read(ref endpoints) : GetEndpoints();
+            if (current is null) return false;
+            socket.Connect(current.Control);
             socket.SendFrame(JsonSerializer.Serialize(request));
 
             if (!socket.TryReceiveFrameString(TimeSpan.FromSeconds(1), out var reply))
@@ -253,6 +262,7 @@ internal sealed class RemotePump : IDisposable
         }
         catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
         {
+            if (discovery is not null && !unregister) Volatile.Write(ref endpoints, null);
             if (!stop.IsCancellationRequested)
             {
                 diagnostics.Failed("Registration", ex);
@@ -262,18 +272,36 @@ internal sealed class RemotePump : IDisposable
         }
     }
 
-    private void Receive(string endpoint)
+    private PumpEndpoints GetEndpoints()
+    {
+        var current = Volatile.Read(ref endpoints);
+        if (current is not null) return current;
+        lock (discoveryGate)
+        {
+            current = Volatile.Read(ref endpoints);
+            if (current is not null) return current;
+            // Public APIs are synchronous; keep registry continuations off a caller's UI context.
+            current = Task.Run(() => PumpDiscovery.ResolveAsync(discovery!, serviceName, stop.Token))
+                .GetAwaiter().GetResult() ?? throw new InvalidOperationException($"GlobalPump '{serviceName}' is not registered yet.");
+            Volatile.Write(ref endpoints, current);
+            return current;
+        }
+    }
+
+    private void Receive()
     {
         while (!stop.IsCancellationRequested)
         {
             try
             {
+                var current = Volatile.Read(ref endpoints);
+                if (current is null) { stop.Token.WaitHandle.WaitOne(100); continue; }
                 using var subscriber = new SubscriberSocket();
                 subscriber.Options.Linger = TimeSpan.Zero;
-                subscriber.Connect(endpoint);
+                subscriber.Connect(current.Subscribe);
                 subscriber.Subscribe("");
 
-                while (!stop.IsCancellationRequested)
+                while (!stop.IsCancellationRequested && ReferenceEquals(current, Volatile.Read(ref endpoints)))
                 {
                     if (!subscriber.TryReceiveFrameString(TimeSpan.FromMilliseconds(250), out var json))
                     {
@@ -358,5 +386,6 @@ internal sealed class RemotePump : IDisposable
         }
     }
 }
+
 
 

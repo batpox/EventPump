@@ -3,10 +3,12 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <LiveUiSourcePath Condition="'$(LiveUiSourcePath)' == ''">../../../LiveUI</LiveUiSourcePath>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../source/EventPump/EventPump.csproj" />
-    <ProjectReference Include="../../../LiveUI/source/LiveUi.Server/LiveUi.Server.csproj" />
-    <ProjectReference Include="../../../LiveUI/source/LiveUi.Shared/LiveUi.Shared.csproj" />
+    <ProjectReference Include="$(LiveUiSourcePath)/source/LiveUi.Server/LiveUi.Server.csproj" />
+    <ProjectReference Include="$(LiveUiSourcePath)/source/LiveUi.Core/LiveUi.Core.csproj" />
   </ItemGroup>
 </Project>
+

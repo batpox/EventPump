@@ -2,5 +2,19 @@
   "PublishEndpoint": "tcp://127.0.0.1:51250",
   "SubscribeEndpoint": "tcp://127.0.0.1:51251",
   "ControlEndpoint": "tcp://127.0.0.1:51252",
-  "Logging": { "Enabled": true, "EventPattern": ".*", "IncludePayload": false }
+  "Logging": {
+    "Enabled": true,
+    "EventPattern": ".*",
+    "IncludePayload": false
+  },
+  "Discovery": {
+    "Enabled": true,
+    "Host": "127.0.0.1",
+    "Port": 51220,
+    "ServiceName": "GlobalPump",
+    "Launch": {
+      "Enabled": true,
+      "StartupTimeout": "00:00:05"
+    }
+  }
 }
