@@ -25,13 +25,13 @@ dotnet run --project examples/SampleEventPump
 In separate terminals, start a subscriber first, then the caster publisher:
 
 ```sh
-dotnet run --project examples/CasterExample/SampleSubscriber
-dotnet run --project examples/CasterExample/SamplePublisher
+dotnet run --project CasterExample/SampleSubscriber
+dotnet run --project CasterExample/SamplePublisher
 ```
 
 `CasterExample` uses `metalTools.StateMachine` to model the caster, turret, tundish, and each strand. It publishes state transitions, turret load/open events, tundish mass updates, and a `Section` event at every foot of strand travel. Start the global service above before these processes.
 
-The accelerated defaults are 2 strands, a 100,000 lb ladle emptied over 2 simulated minutes, 30 in/min casting speed, and a 12 x 12 in cross-section. Steel density is 0.2836 lb/in³, and one simulated minute takes 100 ms. Tundish mass changes by ladle inflow minus `crossSection × density × counterDistance` for all strands. These values make a short demonstration; they are not operating setpoints. Use `dotnet run --project examples/CasterExample/SamplePublisher -- --strands 3` to change the strand count, or `--emergency-after-minutes 1` to exercise emergency transitions.
+The accelerated defaults are 2 strands, a 100,000 lb ladle emptied over 2 simulated minutes, 30 in/min casting speed, and a 12 x 12 in cross-section. Steel density is 0.2836 lb/in³, and one simulated minute takes 100 ms. Tundish mass changes by ladle inflow minus `crossSection × density × counterDistance` for all strands. These values make a short demonstration; they are not operating setpoints. Use `dotnet run --project CasterExample/SamplePublisher -- --strands 3` to change the strand count, or `--emergency-after-minutes 1` to exercise emergency transitions.
 
 For synchronous, in-process transitions with two subscribers and no service:
 
