@@ -82,6 +82,25 @@ internal sealed class CasterSimulationOptions : ILiveUiTarget
     [LiveUi("Emergency after (min)", Group = "Timing", Min = 0.01, Max = 10000, Step = 0.1,
         Description = "Leave unset for a normal sequence; set a positive simulated minute to exercise the emergency stop.")]
     public double? EmergencyAfterMinutes { get; set; }
+
+    /// <summary>Captures a stable configuration for one simulation run.</summary>
+    public CasterSimulationOptions Snapshot() => new()
+    {
+        NumberStrands = NumberStrands,
+        NumberLadlesInSequence = NumberLadlesInSequence,
+        LadleNetWeightLb = LadleNetWeightLb,
+        TundishTargetWeightLb = TundishTargetWeightLb,
+        MinimumTundishWeightLb = MinimumTundishWeightLb,
+        SpeedInchesPerMinute = SpeedInchesPerMinute,
+        WidthInches = WidthInches,
+        ThicknessInches = ThicknessInches,
+        SteelDensityLbPerCubicInch = SteelDensityLbPerCubicInch,
+        LadleChangeStrandSlowdownPct = LadleChangeStrandSlowdownPct,
+        MinutesToOpenLadle = MinutesToOpenLadle,
+        ChangeoverSafetyMarginPct = ChangeoverSafetyMarginPct,
+        WallMillisecondsPerSimulationMinute = WallMillisecondsPerSimulationMinute,
+        EmergencyAfterMinutes = EmergencyAfterMinutes
+    };
 }
 
 /// <summary>Runs a deterministic, accelerated caster sequence and publishes its state and production events.</summary>
