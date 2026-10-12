@@ -10,9 +10,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "EventPump.Demo", "examples\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SampleEventPump", "examples\SampleEventPump\SampleEventPump.csproj", "{E18C8296-4F31-4205-81A5-47D6A96F64D5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamplePublisher", "examples\CasterExample\SamplePublisher\SamplePublisher.csproj", "{4B1A191F-D2F8-40CC-A3F6-3F39936D96E8}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamplePublisher", "CasterExample\SamplePublisher\SamplePublisher.csproj", "{4B1A191F-D2F8-40CC-A3F6-3F39936D96E8}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SampleSubscriber", "examples\CasterExample\SampleSubscriber\SampleSubscriber.csproj", "{FCDA9FE2-C1A3-488F-915E-E1A3CC5309D3}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SampleSubscriber", "CasterExample\SampleSubscriber\SampleSubscriber.csproj", "{FCDA9FE2-C1A3-488F-915E-E1A3CC5309D3}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SampleLocalPumpAndClients", "examples\SampleLocalPumpAndClients\SampleLocalPumpAndClients.csproj", "{3B185A80-F676-4E28-9B17-6BD5515109F3}"
 EndProject
