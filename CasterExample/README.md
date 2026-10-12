@@ -37,9 +37,10 @@ The optional emergency time is measured in simulation minutes.
 
 ## LiveUi options
 
-When the sibling LiveUI checkout is available, the publisher starts a LiveUi server and
-registers the `CasterSimulationOptions` target as `CasterExample`. Without that checkout, the
-publisher still builds and runs, with LiveUi hosting disabled. The target groups the model settings and gives LiveUi ranges, steps, and
+The publisher starts a LiveUi server and registers the `CasterSimulationOptions` target as
+`CasterExample`. The CasterExample publisher requires the sibling `LiveUI` checkout and is
+built independently of `EventPump.sln`, which keeps the core solution build independent of that
+private repository. The target groups the model settings and gives LiveUi ranges, steps, and
 tooltip descriptions. Each option also has an XML `<summary>`; the LiveUi tooltip text is
 provided by the matching `LiveUiAttribute.Description`.
 
