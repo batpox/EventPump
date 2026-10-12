@@ -62,7 +62,7 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
     <p>Start a subscriber first, then the caster publisher in separate terminals:</p>
     <pre><code>dotnet run --project CasterExample/SampleSubscriber
 dotnet run --project CasterExample/SamplePublisher</code></pre>
-    <p><code>CasterExample</code> models the caster, turret, tundish, and strands with <code>metalTools.StateMachine</code>. It publishes state changes, ladle events, tundish mass updates, and one-foot section events.</p>
+    <p><code>CasterExample</code> models timed ladle changes, tundish filling and recovery, strand slowdown, and tailout with <code>metalTools.StateMachine</code>. See the <a href="https://github.com/batpox/EventPump/blob/main/CasterExample/README.md">CasterExample README</a> for the timing model and event details.</p>
     <p>To see two components use a LocalPump without starting the service:</p>
     <pre><code>dotnet run --project examples/SampleLocalPumpAndClients</code></pre>
     <p>The configurable host <code>source/EventPump.Service</code> uses <code>eventpump.json</code> and listens on ports 51250, 51251 and 51252. The samples use 51260, 51261 and 51262 so they can run alongside it.</p>
