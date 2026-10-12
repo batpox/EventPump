@@ -71,8 +71,13 @@ internal sealed class CasterSimulation : IDisposable
         caster = new CasterMachine(pump, () => elapsedMinutes);
         turret = new TurretMachine(pump, () => elapsedMinutes);
         tundish = new TundishMachine(pump, () => elapsedMinutes);
+        double totalStrandFeet =
+            options.NumberLadlesInSequence * options.LadleNetWeightLb /
+            (options.NumberStrands * options.WidthInches * options.ThicknessInches *
+             12 * options.SteelDensityLbPerCubicInch);
         strands = Enumerable.Range(1, options.NumberStrands)
-            .Select(id => new StrandMachine(pump, () => elapsedMinutes, id, options.SpeedInchesPerMinute))
+            .Select(id => new StrandMachine(
+                pump, () => elapsedMinutes, id, options.SpeedInchesPerMinute, totalStrandFeet))
             .ToArray();
     }
 
@@ -80,7 +85,7 @@ internal sealed class CasterSimulation : IDisposable
     public double CastRateLbPerMinute => castRateLbPerMinute;
     public double MinutesToRemoveLadle => minutesToRemoveLadle;
     public double MinutesToLoadLadle => minutesToLoadLadle;
-    public double ExpectedTotalStrandFeet =>
+    public double TotalStrandFeet =>
         options.NumberLadlesInSequence * options.LadleNetWeightLb /
         (options.NumberStrands * options.WidthInches * options.ThicknessInches *
          12 * options.SteelDensityLbPerCubicInch);
@@ -95,7 +100,7 @@ internal sealed class CasterSimulation : IDisposable
             $"load {minutesToLoadLadle:N2} min, open {options.MinutesToOpenLadle:N2} min.");
         Console.WriteLine(
             $"Tundish target/minimum: {options.TundishTargetWeightLb:N0}/{options.MinimumTundishWeightLb:N0} lb; " +
-            $"sequence strand length: {ExpectedTotalStrandFeet:N2} ft.");
+            $"sequence strand length: {TotalStrandFeet:N2} ft.");
 
         currentLadleNumber = 1;
         ladleRemainingLb = options.LadleNetWeightLb;
@@ -216,7 +221,7 @@ internal sealed class CasterSimulation : IDisposable
                 {
                     stepMinutes = Math.Min(
                         stepMinutes,
-                        strand.TimeToNextSectionMinutes(strandSpeedFactor));
+                        strand.TimeToNextCounterBoundaryMinutes(strandSpeedFactor));
                 }
 
                 if (!pourSteel && strandSpeedFactor > 0)
@@ -535,14 +540,21 @@ internal sealed class StrandMachine : PublishingMachine<StrandMachine, StrandSta
 {
     private readonly int id;
     private readonly double speedInchesPerMinute;
+    private readonly double targetCounterInches;
     private long sectionCounter;
     private double counterInches;
 
-    public StrandMachine(IEventPump pump, Func<double> simulationMinute, int id, double speedInchesPerMinute)
+    public StrandMachine(
+        IEventPump pump,
+        Func<double> simulationMinute,
+        int id,
+        double speedInchesPerMinute,
+        double totalStrandFeet)
         : base(pump, simulationMinute, $"Strand {id}", "Strand.StateChanged")
     {
         this.id = id;
         this.speedInchesPerMinute = speedInchesPerMinute;
+        targetCounterInches = totalStrandFeet * 12;
         AddState(new StrandIdle(this));
         AddState(new StrandCasting(this));
         AddState(new StrandTailout(this));
@@ -572,14 +584,15 @@ internal sealed class StrandMachine : PublishingMachine<StrandMachine, StrandSta
             TransitionTo<StrandIdle>();
     }
 
-    public double TimeToNextSectionMinutes(double speedFactor)
+    public double TimeToNextCounterBoundaryMinutes(double speedFactor)
     {
         if (speedFactor <= 0 || IsIdle)
             return double.PositiveInfinity;
 
         double remainder = counterInches % 12;
         double inchesToSection = remainder < Epsilon ? 12 : 12 - remainder;
-        return inchesToSection / (speedInchesPerMinute * speedFactor);
+        double inchesToTarget = Math.Max(0, targetCounterInches - counterInches);
+        return Math.Min(inchesToSection, inchesToTarget) / (speedInchesPerMinute * speedFactor);
     }
 
     public StrandAdvance Advance(
@@ -593,7 +606,8 @@ internal sealed class StrandMachine : PublishingMachine<StrandMachine, StrandSta
             return new StrandAdvance(0, Array.Empty<SectionProduced>());
 
         double previousCounter = counterInches;
-        counterInches += speedInchesPerMinute * speedFactor * deltaMinutes;
+        double movement = speedInchesPerMinute * speedFactor * deltaMinutes;
+        counterInches = Math.Min(targetCounterInches, counterInches + movement);
         long completedFeet = (long)Math.Floor((counterInches + Epsilon) / 12);
         var sections = new List<SectionProduced>();
         while (sectionCounter < completedFeet)
@@ -609,6 +623,9 @@ internal sealed class StrandMachine : PublishingMachine<StrandMachine, StrandSta
             sections.Add(section);
             Pump.Publish("Section", section);
         }
+
+        if (CurrentState is StrandTailout && counterInches >= targetCounterInches - Epsilon)
+            TransitionTo<StrandIdle>();
 
         return new StrandAdvance(counterInches - previousCounter, sections);
     }
