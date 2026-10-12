@@ -169,29 +169,14 @@ internal sealed class CasterSimulation : IDisposable
             strand.BeginTailout();
 
         turret.BeginRemoving();
+        if (!await AdvanceForAsync(minutesToRemoveLadle, 1, castSteel: true, pourSteel: false))
+            return;
+        turret.CompleteRemoval();
+
         double finalDrainMinutes = tundish.NetWeightLb / castRateLbPerMinute;
-        bool removalFinished = false;
-        double remainingRemovalMinutes = minutesToRemoveLadle;
-        while (finalDrainMinutes > Epsilon || remainingRemovalMinutes > Epsilon)
-        {
-            double step = Math.Min(finalDrainMinutes, remainingRemovalMinutes);
-            if (step > Epsilon && !await AdvanceForAsync(step, 1, castSteel: true, pourSteel: false))
-                return;
-
-            finalDrainMinutes = Math.Max(0, tundish.NetWeightLb / castRateLbPerMinute);
-            remainingRemovalMinutes = Math.Max(0, remainingRemovalMinutes - step);
-            if (!removalFinished && remainingRemovalMinutes <= Epsilon)
-            {
-                turret.CompleteRemoval();
-                removalFinished = true;
-            }
-
-            if (tundish.NetWeightLb <= Epsilon)
-                break;
-        }
-
-        if (!removalFinished)
-            turret.CompleteRemoval();
+        if (finalDrainMinutes > Epsilon &&
+            !await AdvanceForAsync(finalDrainMinutes, 1, castSteel: true, pourSteel: false))
+            return;
 
         tundish.Empty();
         foreach (StrandMachine strand in strands)
@@ -200,7 +185,11 @@ internal sealed class CasterSimulation : IDisposable
 
         pump.Publish(
             "Caster.Completed",
-            new CastingEnded("Tundish empty; all ladles consumed", elapsedMinutes, ExpectedTotalStrandFeet));
+            new CastingEnded(
+                "Tundish empty; all ladles consumed",
+                0,
+                elapsedMinutes,
+                strands.Min(strand => strand.CounterFeet)));
     }
 
     private double SlowdownFactor => options.LadleChangeStrandSlowdownPct / 100;
@@ -305,7 +294,11 @@ internal sealed class CasterSimulation : IDisposable
 
         pump.Publish(
             "Caster.EmergencyStop",
-            new CastingEnded("Emergency stop", elapsedMinutes, remaining));
+            new CastingEnded(
+                "Emergency stop",
+                remaining,
+                elapsedMinutes,
+                strands.Min(strand => strand.CounterFeet)));
     }
 
     private static void ValidateOptions(CasterSimulationOptions value)
@@ -368,7 +361,7 @@ internal abstract class PublishingMachine<TMachine, TState>(
     {
         Pump.Publish(
             EventName,
-            new StateChanged(MachineName, previous, stateName, SimulationMinute));
+            new StateChanged(MachineName, previous, stateName, DateTimeOffset.UtcNow, SimulationMinute));
         previous = stateName;
     }
 }
@@ -480,7 +473,7 @@ internal sealed class TurretMachine : PublishingMachine<TurretMachine, TurretSta
         AddValidTransition<TurretLoadingState>(typeof(TurretLoadedState), typeof(TurretEmptyState));
         AddValidTransition<TurretLoadedState>(typeof(TurretOpeningState), typeof(TurretEmptyState));
         AddValidTransition<TurretOpeningState>(typeof(TurretOpenedState), typeof(TurretEmptyState));
-        AddValidTransition<TurretOpenedState>(typeof(TurretRemovingState));
+        AddValidTransition<TurretOpenedState>(typeof(TurretRemovingState), typeof(TurretEmptyState));
         AddValidTransition<TurretRemovingState>(typeof(TurretEmptyState));
     }
 }
