@@ -2,7 +2,7 @@ using CasterExample;
 using EventPumpCore;
 using metalTools.StateMachine;
 using LiveUi.Core;
-using LiveUi.Server
+using LiveUi.Server;
 
 /// <summary>
 /// Holds the caster example settings and exposes their ranges and tooltip descriptions to LiveUi.
