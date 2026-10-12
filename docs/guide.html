@@ -48,7 +48,7 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
   </section>
   <section id="registration">
     <h2>Subscriber registration and LiveUi</h2>
-    <p>Each GlobalPumpClient reports its complete set of local subscription patterns through the service control endpoint (default port 51252). It refreshes the report every five seconds and unregisters on clean shutdown. GlobalPump.Subscribers exposes client IDs, processes, patterns and last heartbeat times. A client is marked active after contact in the past 15 seconds; stale clients remain visible as inactive. A publisher can call <code>GlobalPumpClient.GetSubscribers()</code> to inspect the same list, or type <code>l</code> in SampleClient. Registration helps operations, but does not confirm event delivery.</p>
+    <p>Each GlobalPumpClient reports its complete set of local subscription patterns through the service control endpoint (default port 51252). It refreshes the report every five seconds and unregisters on clean shutdown. GlobalPump.Subscribers exposes client IDs, processes, patterns and last heartbeat times. A client is marked active after contact in the past 15 seconds; stale clients remain visible as inactive. A publisher can call <code>GlobalPumpClient.GetSubscribers()</code> to inspect the same list. Registration helps operations, but does not confirm event delivery.</p>
     <p>With <a href="https://github.com/batpox/LiveUI">LiveUI</a> checked out beside EventPump, run the optional <code>examples/SampleEventPump.LiveUi</code> host. It registers a GlobalPump target for endpoints and counters and a SubscriberRegistry target for the current client list and heartbeat ages. These targets are for monitoring; their fields cannot change service state. The optional integration builds against LiveUI source and is not part of the normal EventPump solution.</p>
   </section>
   <section id="api-help">
@@ -59,8 +59,10 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
     <h2>Run the samples</h2>
     <p>Build from the repository root with <code>dotnet build EventPump.sln</code>. Start the long-running service in one terminal:</p>
     <pre><code>dotnet run --project examples/SampleEventPump</code></pre>
-    <p>Start one or more clients in separate terminals. Press Enter to publish and <code>q</code> to quit:</p>
-    <pre><code>dotnet run --project examples/SampleClient</code></pre>
+    <p>Start a subscriber first, then the caster publisher in separate terminals:</p>
+    <pre><code>dotnet run --project examples/CasterExample/SampleSubscriber
+dotnet run --project examples/CasterExample/SamplePublisher</code></pre>
+    <p><code>CasterExample</code> models the caster, turret, tundish, and strands with <code>metalTools.StateMachine</code>. It publishes state changes, ladle events, tundish mass updates, and one-foot section events.</p>
     <p>To see two components use a LocalPump without starting the service:</p>
     <pre><code>dotnet run --project examples/SampleLocalPumpAndClients</code></pre>
     <p>The configurable host <code>source/EventPump.Service</code> uses <code>eventpump.json</code> and listens on ports 51250, 51251 and 51252. The samples use 51260, 51261 and 51262 so they can run alongside it.</p>

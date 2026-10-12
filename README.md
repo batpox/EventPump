@@ -22,11 +22,16 @@ In one terminal, start the long-running global service:
 dotnet run --project examples/SampleEventPump
 ```
 
-In another terminal, start one or more clients. Press Enter in any client to publish a new section and `q` to quit:
+In separate terminals, start a subscriber first, then the caster publisher:
 
 ```sh
-dotnet run --project examples/SampleClient
+dotnet run --project examples/CasterExample/SampleSubscriber
+dotnet run --project examples/CasterExample/SamplePublisher
 ```
+
+`CasterExample` uses `metalTools.StateMachine` to model the caster, turret, tundish, and each strand. It publishes state transitions, turret load/open events, tundish mass updates, and a `Section` event at every foot of strand travel. Start the global service above before these processes.
+
+The accelerated defaults are 2 strands, a 100,000 lb ladle emptied over 2 simulated minutes, 30 in/min casting speed, and a 12 x 12 in cross-section. Steel density is 0.2836 lb/in³, and one simulated minute takes 100 ms. Tundish mass changes by ladle inflow minus `crossSection × density × counterDistance` for all strands. These values make a short demonstration; they are not operating setpoints. Use `dotnet run --project examples/CasterExample/SamplePublisher -- --strands 3` to change the strand count, or `--emergency-after-minutes 1` to exercise emergency transitions.
 
 For synchronous, in-process transitions with two subscribers and no service:
 
@@ -38,7 +43,7 @@ The original configurable service can still run with `dotnet run --project sourc
 
 ## Subscriber registration and LiveUi
 
-Every `GlobalPumpClient` reports its complete subscription patterns to the GlobalPump control endpoint (default port 51252). It refreshes them every five seconds and unregisters on clean shutdown. `GlobalPump.Subscribers.GetRegistrations()` returns client IDs, process names, patterns, last heartbeat UTC and active status. Publishers can call `GlobalPumpClient.GetSubscribers()` to inspect the same service list; `SampleClient` displays it when you type `l`. A heartbeat within the last 15 seconds counts as active. A crashed client remains listed as inactive; registration indicates recent contact, not receipt of a particular event. Python subscribers also use this protocol.
+Every `GlobalPumpClient` reports its complete subscription patterns to the GlobalPump control endpoint (default port 51252). It refreshes them every five seconds and unregisters on clean shutdown. `GlobalPump.Subscribers.GetRegistrations()` returns client IDs, process names, patterns, last heartbeat UTC and active status. Publishers can call `GlobalPumpClient.GetSubscribers()` to inspect the same service list. A heartbeat within the last 15 seconds counts as active. A crashed client remains listed as inactive; registration indicates recent contact, not receipt of a particular event. Python subscribers also use this protocol.
 
 For the optional [LiveUi integration](integrations/EventPump.LiveUi), check out `batpox/LiveUI` beside this repository. Run `dotnet run --project examples/SampleEventPump.LiveUi` instead of SampleEventPump. It registers two actual LiveUi targets: GlobalPump endpoints/counters and the SubscriberRegistry client list with heartbeat ages. This adapter is separate from the core solution because LiveUI currently lives in its own private repository and is not a declared package dependency. Its target values are monitoring-only.
 
