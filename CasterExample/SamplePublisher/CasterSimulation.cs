@@ -1,23 +1,87 @@
 using CasterExample;
 using EventPumpCore;
 using metalTools.StateMachine;
+using LiveUi.Core;
+using LiveUi.Server;
 
-internal sealed class CasterSimulationOptions
+/// <summary>
+/// Holds the caster example settings and exposes their ranges and tooltip descriptions to LiveUi.
+/// </summary>
+internal sealed class CasterSimulationOptions : ILiveUiTarget
 {
-    public int NumberStrands { get; init; } = 2;
-    public int NumberLadlesInSequence { get; init; } = 2;
-    public double LadleNetWeightLb { get; init; } = 100_000;
-    public double TundishTargetWeightLb { get; init; } = 30_000;
-    public double MinimumTundishWeightLb { get; init; } = 25_000;
-    public double SpeedInchesPerMinute { get; init; } = 30;
-    public double WidthInches { get; init; } = 12;
-    public double ThicknessInches { get; init; } = 12;
-    public double SteelDensityLbPerCubicInch { get; init; } = 0.2836;
-    public double LadleChangeStrandSlowdownPct { get; init; } = 10;
-    public double MinutesToOpenLadle { get; init; } = 0.25;
-    public double ChangeoverSafetyMarginPct { get; init; } = 10;
-    public int WallMillisecondsPerSimulationMinute { get; init; } = 100;
-    public double? EmergencyAfterMinutes { get; init; }
+    /// <summary>Identifies this set of simulation options in the LiveUi client.</summary>
+    public LiveUiTargetHeader LiveUi { get; } =
+        new(nameof(CasterSimulationOptions), "Caster simulation options");
+
+    /// <summary>Number of independent strands to cast.</summary>
+    [LiveUi("Number of strands", Group = "Caster", Min = 1, Max = 8, Step = 1,
+        Description = "Number of strands sharing the tundish. The example supports 1 to 8 strands.")]
+    public int NumberStrands { get; set; } = 2;
+
+    /// <summary>Number of ladles poured in this casting sequence.</summary>
+    [LiveUi("Ladles in sequence", Group = "Ladles", Min = 1, Max = 20, Step = 1,
+        Description = "Total ladles in the sequence. The final ladle triggers strand tailout.")]
+    public int NumberLadlesInSequence { get; set; } = 2;
+
+    /// <summary>Usable steel weight in each ladle, in pounds.</summary>
+    [LiveUi("Ladle net weight (lb)", Group = "Ladles", Min = 1000, Max = 300000, Step = 1000,
+        Description = "Usable steel mass in one ladle. It must exceed the tundish target weight.")]
+    public double LadleNetWeightLb { get; set; } = 100_000;
+
+    /// <summary>Desired tundish steel inventory after each ladle change, in pounds.</summary>
+    [LiveUi("Tundish target (lb)", Group = "Tundish", Min = 1000, Max = 100000, Step = 500,
+        Description = "Tundish inventory restored after ladle replacement and before strands return to full speed.")]
+    public double TundishTargetWeightLb { get; set; } = 30_000;
+
+    /// <summary>Minimum tundish steel inventory permitted during ladle replacement, in pounds.</summary>
+    [LiveUi("Tundish minimum (lb)", Group = "Tundish", Min = 0, Max = 99000, Step = 500,
+        Description = "The target-minus-minimum inventory buffer reserves time for ladle removal, loading, and opening.")]
+    public double MinimumTundishWeightLb { get; set; } = 25_000;
+
+    /// <summary>Nominal casting speed for each strand, in inches per minute.</summary>
+    [LiveUi("Strand speed (in/min)", Group = "Strands", Min = 1, Max = 120, Step = 1,
+        Description = "Nominal strand speed. The configured slowdown percentage scales this during ladle changes.")]
+    public double SpeedInchesPerMinute { get; set; } = 30;
+
+    /// <summary>Width of each strand's rectangular cross-section, in inches.</summary>
+    [LiveUi("Strand width (in)", Group = "Strands", Min = 1, Max = 60, Step = 0.5,
+        Description = "Width used with strand thickness and steel density to calculate mass flow.")]
+    public double WidthInches { get; set; } = 12;
+
+    /// <summary>Thickness of each strand's rectangular cross-section, in inches.</summary>
+    [LiveUi("Strand thickness (in)", Group = "Strands", Min = 1, Max = 30, Step = 0.5,
+        Description = "Thickness used with strand width and steel density to calculate mass flow.")]
+    public double ThicknessInches { get; set; } = 12;
+
+    /// <summary>Steel mass density, in pounds per cubic inch.</summary>
+    [LiveUi("Steel density (lb/in³)", Group = "Strands", Min = 0.1, Max = 0.5, Step = 0.0001,
+        Description = "Constant steel density used for tundish mass balance and section weights.")]
+    public double SteelDensityLbPerCubicInch { get; set; } = 0.2836;
+
+    /// <summary>Strand speed during ladle handling, as a percentage of nominal speed.</summary>
+    [LiveUi("Changeover speed (%)", Group = "Ladles", Min = 1, Max = 99, Step = 1,
+        Description = "Strands run at this percentage of nominal speed while the turret changes ladles and the tundish recovers.")]
+    public double LadleChangeStrandSlowdownPct { get; set; } = 10;
+
+    /// <summary>Time needed to open a loaded ladle, in simulated minutes.</summary>
+    [LiveUi("Ladle opening time (min)", Group = "Ladles", Min = 0, Max = 10, Step = 0.05,
+        Description = "Simulated delay between a ladle being loaded and opened over the tundish.")]
+    public double MinutesToOpenLadle { get; set; } = 0.25;
+
+    /// <summary>Percentage of the tundish buffer reserved as a changeover safety margin.</summary>
+    [LiveUi("Changeover safety margin (%)", Group = "Ladles", Min = 0, Max = 50, Step = 1,
+        Description = "This share of the target-to-minimum buffer is held back; the remainder is split equally between removal and loading.")]
+    public double ChangeoverSafetyMarginPct { get; set; } = 10;
+
+    /// <summary>Wall-clock milliseconds used to represent one simulated minute.</summary>
+    [LiveUi("Wall time per sim minute (ms)", Group = "Timing", Min = 0, Max = 1000, Step = 10,
+        Description = "Controls simulation playback speed. Zero runs without a wall-clock delay.")]
+    public int WallMillisecondsPerSimulationMinute { get; set; } = 100;
+
+    /// <summary>Optional simulation minute at which to trigger an emergency stop.</summary>
+    [LiveUi("Emergency after (min)", Group = "Timing", Min = 0.01, Max = 10000, Step = 0.1,
+        Description = "Leave unset for a normal sequence; set a positive simulated minute to exercise the emergency stop.")]
+    public double? EmergencyAfterMinutes { get; set; }
 }
 
 /// <summary>Runs a deterministic, accelerated caster sequence and publishes its state and production events.</summary>
@@ -28,6 +92,7 @@ internal sealed class CasterSimulation : IDisposable
 
     private readonly IEventPump pump;
     private readonly CasterSimulationOptions options;
+    private readonly Action? updateLiveUi;
     private readonly CasterMachine caster;
     private readonly TurretMachine turret;
     private readonly TundishMachine tundish;
@@ -41,10 +106,11 @@ internal sealed class CasterSimulation : IDisposable
     private int currentLadleNumber;
     private bool stopped;
 
-    public CasterSimulation(IEventPump pump, CasterSimulationOptions options)
+    public CasterSimulation(IEventPump pump, CasterSimulationOptions options, Action? updateLiveUi = null)
     {
         this.pump = pump ?? throw new ArgumentNullException(nameof(pump));
         this.options = options ?? throw new ArgumentNullException(nameof(options));
+        this.updateLiveUi = updateLiveUi;
         ValidateOptions(options);
 
         castRateLbPerMinute = options.NumberStrands *
@@ -298,6 +364,9 @@ internal sealed class CasterSimulation : IDisposable
             elapsedMinutes += stepMinutes;
             tundish.AddAndCast(addedLb, castLb, elapsedMinutes);
             remainingMinutes -= stepMinutes;
+
+            // Service LiveUi requests on the simulation's owning thread between time steps.
+            updateLiveUi?.Invoke();
 
             int wallDelay = (int)Math.Ceiling(
                 options.WallMillisecondsPerSimulationMinute * stepMinutes);
