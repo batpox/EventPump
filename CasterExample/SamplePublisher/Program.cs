@@ -1,5 +1,5 @@
 using EventPumpCore;
-using LiveUi.Server
+using LiveUi.Server;
 
 int numberStrands;
 int numberLadles;
