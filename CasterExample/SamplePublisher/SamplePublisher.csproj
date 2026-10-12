@@ -10,11 +10,11 @@
     <DefineConstants>$(DefineConstants);LIVEUI</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="Exists('$(LiveUiSourcePath)/source/LiveUi.Server/LiveUi.Server.csproj')">
+    <ProjectReference Include="$(LiveUiSourcePath)/source/LiveUi.Server/LiveUi.Server.csproj" />
+    <ProjectReference Include="$(LiveUiSourcePath)/source/LiveUi.Core/LiveUi.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../source/EventPump/EventPump.csproj" />
-    <ProjectReference Include="$(LiveUiSourcePath)/source/LiveUi.Server/LiveUi.Server.csproj" />
-    <ProjectReference Include="$(LiveUiSourcePath)/source/LiveUi.Core/LiveUi.Core.csproj" />
     <Compile Include="../Shared/CasterEvents.cs" Link="CasterEvents.cs" />
   </ItemGroup>
   <ItemGroup>
