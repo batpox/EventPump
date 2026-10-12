@@ -7,7 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../source/EventPump/EventPump.csproj" />
-    <PackageReference Include="metalTools.StateMachine" Version="26.10.11.1" />
     <Compile Include="../Shared/CasterEvents.cs" Link="CasterEvents.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="metalTools.StateMachine" Version="26.10.11.1" />
   </ItemGroup>
 </Project>
