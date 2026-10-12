@@ -29,5 +29,9 @@
       <Content Update="@(Content)" Condition="$([System.String]::Copy('%(Content.Link)').StartsWith('discovery/'))" Pack="false" />
     </ItemGroup>
   </Target>
+  <ItemGroup>
+    <!-- This legacy routing draft references types that are not part of the current EventPump API. -->
+    <Compile Remove="Configuration.cs" />
+  </ItemGroup>
 </Project>
 
