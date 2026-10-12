@@ -29,9 +29,7 @@ dotnet run --project CasterExample/SampleSubscriber
 dotnet run --project CasterExample/SamplePublisher
 ```
 
-`CasterExample` uses `metalTools.StateMachine` to model the caster, turret, tundish, and each strand. It publishes state transitions, turret load/open events, tundish mass updates, and a `Section` event at every foot of strand travel. Start the global service above before these processes.
-
-The accelerated defaults are 2 strands, a 100,000 lb ladle emptied over 2 simulated minutes, 30 in/min casting speed, and a 12 x 12 in cross-section. Steel density is 0.2836 lb/in³, and one simulated minute takes 100 ms. Tundish mass changes by ladle inflow minus `crossSection × density × counterDistance` for all strands. These values make a short demonstration; they are not operating setpoints. Use `dotnet run --project CasterExample/SamplePublisher -- --strands 3` to change the strand count, or `--emergency-after-minutes 1` to exercise emergency transitions.
+`CasterExample` models timed ladle loading, tundish filling and recovery, strand slowdown during changeover, and tailout with `metalTools.StateMachine`. Press Enter in the publisher to initiate the first ladle load. See the [CasterExample README](CasterExample/README.md) for the timing model, equations, event topics, defaults, and command-line options. Start the global service above before these processes.
 
 For synchronous, in-process transitions with two subscribers and no service:
 
