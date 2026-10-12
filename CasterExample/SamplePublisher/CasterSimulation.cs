@@ -2,119 +2,342 @@ using CasterExample;
 using EventPumpCore;
 using metalTools.StateMachine;
 
-/// <summary>Coordinates the caster, turret, tundish, and strand state machines.</summary>
+internal sealed class CasterSimulationOptions
+{
+    public int NumberStrands { get; init; } = 2;
+    public int NumberLadlesInSequence { get; init; } = 2;
+    public double LadleNetWeightLb { get; init; } = 100_000;
+    public double TundishTargetWeightLb { get; init; } = 30_000;
+    public double MinimumTundishWeightLb { get; init; } = 25_000;
+    public double SpeedInchesPerMinute { get; init; } = 30;
+    public double WidthInches { get; init; } = 12;
+    public double ThicknessInches { get; init; } = 12;
+    public double SteelDensityLbPerCubicInch { get; init; } = 0.2836;
+    public double LadleChangeStrandSlowdownPct { get; init; } = 10;
+    public double MinutesToOpenLadle { get; init; } = 0.25;
+    public double ChangeoverSafetyMarginPct { get; init; } = 10;
+    public int WallMillisecondsPerSimulationMinute { get; init; } = 100;
+    public double? EmergencyAfterMinutes { get; init; }
+}
+
+/// <summary>Runs a deterministic, accelerated caster sequence and publishes its state and production events.</summary>
 internal sealed class CasterSimulation : IDisposable
 {
+    private const double Epsilon = 1e-8;
+    private const double MaximumStepMinutes = 1;
+
+    private readonly IEventPump pump;
+    private readonly CasterSimulationOptions options;
     private readonly CasterMachine caster;
     private readonly TurretMachine turret;
     private readonly TundishMachine tundish;
     private readonly StrandMachine[] strands;
-    private readonly double widthInches;
-    private readonly double thicknessInches;
-    private readonly double densityLbPerCubicInch;
+    private readonly double castRateLbPerMinute;
+    private readonly double slowRateLbPerMinute;
+    private readonly double minutesToRemoveLadle;
+    private readonly double minutesToLoadLadle;
+    private double ladleRemainingLb;
+    private double elapsedMinutes;
+    private int currentLadleNumber;
+    private bool stopped;
 
-    /// <summary>Creates and initializes the equipment state machines.</summary>
-    public CasterSimulation(
-        IEventPump pump,
-        int numberStrands,
-        double speedInchesPerMinute,
-        double widthInches,
-        double thicknessInches,
-        double densityLbPerCubicInch)
+    public CasterSimulation(IEventPump pump, CasterSimulationOptions options)
     {
-        this.widthInches = widthInches;
-        this.thicknessInches = thicknessInches;
-        this.densityLbPerCubicInch = densityLbPerCubicInch;
-        caster = new CasterMachine(pump);
-        turret = new TurretMachine(pump);
-        tundish = new TundishMachine(pump);
-        strands = Enumerable.Range(1, numberStrands)
-            .Select(id => new StrandMachine(pump, id, speedInchesPerMinute))
+        this.pump = pump ?? throw new ArgumentNullException(nameof(pump));
+        this.options = options ?? throw new ArgumentNullException(nameof(options));
+        ValidateOptions(options);
+
+        castRateLbPerMinute = options.NumberStrands *
+            options.SpeedInchesPerMinute *
+            options.WidthInches *
+            options.ThicknessInches *
+            options.SteelDensityLbPerCubicInch;
+        slowRateLbPerMinute = castRateLbPerMinute * options.LadleChangeStrandSlowdownPct / 100;
+
+        double bufferMinutes =
+            (options.TundishTargetWeightLb - options.MinimumTundishWeightLb) /
+            slowRateLbPerMinute;
+        double safetyMinutes = bufferMinutes * options.ChangeoverSafetyMarginPct / 100;
+        double handlingMinutes = bufferMinutes - safetyMinutes - options.MinutesToOpenLadle;
+        if (handlingMinutes <= 0)
+        {
+            throw new ArgumentException(
+                "The tundish buffer is too small for the ladle opening time and safety margin.");
+        }
+
+        minutesToRemoveLadle = handlingMinutes / 2;
+        minutesToLoadLadle = handlingMinutes / 2;
+
+        caster = new CasterMachine(pump, () => elapsedMinutes);
+        turret = new TurretMachine(pump, () => elapsedMinutes);
+        tundish = new TundishMachine(pump, () => elapsedMinutes);
+        strands = Enumerable.Range(1, options.NumberStrands)
+            .Select(id => new StrandMachine(pump, () => elapsedMinutes, id, options.SpeedInchesPerMinute))
             .ToArray();
     }
 
-    /// <summary>Gets whether the ladle is open.</summary>
-    public bool LadleIsOpen => turret.IsOpen;
+    public double ElapsedMinutes => elapsedMinutes;
+    public double CastRateLbPerMinute => castRateLbPerMinute;
+    public double MinutesToRemoveLadle => minutesToRemoveLadle;
+    public double MinutesToLoadLadle => minutesToLoadLadle;
+    public double ExpectedTotalStrandFeet =>
+        options.NumberLadlesInSequence * options.LadleNetWeightLb /
+        (options.NumberStrands * options.WidthInches * options.ThicknessInches *
+         12 * options.SteelDensityLbPerCubicInch);
 
-    /// <summary>Gets or sets the weight already transferred from the ladle.</summary>
-    public double LadleDeliveredLb { get; set; }
-
-    /// <summary>Gets the current tundish inventory in pounds.</summary>
-    public double TundishWeightLb => tundish.NetWeightLb;
-
-    /// <summary>Loads the turret and transitions the caster to Ready.</summary>
-    public void LoadLadle(double netWeightLb)
+    public async Task RunAsync()
     {
-        turret.Load(netWeightLb);
-        caster.MakeReady();
-    }
+        Console.WriteLine(
+            $"Combined strand draw: {castRateLbPerMinute:N1} lb/min; " +
+            $"changeover slowdown: {options.LadleChangeStrandSlowdownPct:N1}%.");
+        Console.WriteLine(
+            $"Calculated changeover: remove {minutesToRemoveLadle:N2} min, " +
+            $"load {minutesToLoadLadle:N2} min, open {options.MinutesToOpenLadle:N2} min.");
+        Console.WriteLine(
+            $"Tundish target/minimum: {options.TundishTargetWeightLb:N0}/{options.MinimumTundishWeightLb:N0} lb; " +
+            $"sequence strand length: {ExpectedTotalStrandFeet:N2} ft.");
 
-    /// <summary>Opens the turret and transitions the caster, tundish, and strands into casting.</summary>
-    public void OpenLadle(DateTimeOffset timeOpenedUtc)
-    {
-        turret.Open(timeOpenedUtc);
-        caster.BeginCasting(timeOpenedUtc, strands.Length);
-        tundish.BeginFilling();
-        foreach (StrandMachine strand in strands)
-        {
-            strand.BeginCasting();
-        }
-    }
-
-    /// <summary>Closes the emptied ladle and starts the caster and strands in Tailout.</summary>
-    public void CloseLadle()
-    {
-        if (!turret.IsOpen)
-        {
+        currentLadleNumber = 1;
+        ladleRemainingLb = options.LadleNetWeightLb;
+        turret.BeginLoading(currentLadleNumber);
+        if (!await AdvanceForAsync(minutesToLoadLadle, 0, castSteel: false, pourSteel: false))
             return;
+        turret.CompleteLoading(ladleRemainingLb, currentLadleNumber);
+        caster.MakeReady();
+
+        turret.BeginOpening();
+        if (!await AdvanceForAsync(options.MinutesToOpenLadle, 0, castSteel: false, pourSteel: false))
+            return;
+        DateTimeOffset firstOpenUtc = DateTimeOffset.UtcNow;
+        turret.CompleteOpening(firstOpenUtc, currentLadleNumber);
+        tundish.BeginFilling();
+
+        double initialFillMinutes = options.TundishTargetWeightLb / castRateLbPerMinute;
+        if (!await AdvanceForAsync(initialFillMinutes, 0, castSteel: false, pourSteel: true))
+            return;
+
+        caster.BeginCasting(firstOpenUtc, strands.Length);
+        foreach (StrandMachine strand in strands)
+            strand.BeginCasting();
+
+        for (currentLadleNumber = 1; currentLadleNumber <= options.NumberLadlesInSequence; currentLadleNumber++)
+        {
+            if (currentLadleNumber > 1)
+            {
+                turret.BeginRemoving();
+                if (!await AdvanceForAsync(minutesToRemoveLadle, SlowdownFactor, castSteel: true, pourSteel: false))
+                    return;
+                turret.CompleteRemoval();
+
+                ladleRemainingLb = options.LadleNetWeightLb;
+                turret.BeginLoading(currentLadleNumber);
+                if (!await AdvanceForAsync(minutesToLoadLadle, SlowdownFactor, castSteel: true, pourSteel: false))
+                    return;
+                turret.CompleteLoading(ladleRemainingLb, currentLadleNumber);
+
+                turret.BeginOpening();
+                if (!await AdvanceForAsync(options.MinutesToOpenLadle, SlowdownFactor, castSteel: true, pourSteel: false))
+                    return;
+                turret.CompleteOpening(DateTimeOffset.UtcNow, currentLadleNumber);
+
+                double recoveryDeficitLb = options.TundishTargetWeightLb - tundish.NetWeightLb;
+                if (recoveryDeficitLb > Epsilon)
+                {
+                    double netRecoveryRate = castRateLbPerMinute - slowRateLbPerMinute;
+                    double recoveryMinutes = recoveryDeficitLb / netRecoveryRate;
+                    if (!await AdvanceForAsync(recoveryMinutes, SlowdownFactor, castSteel: true, pourSteel: true))
+                        return;
+                }
+            }
+
+            double pourMinutes = ladleRemainingLb / castRateLbPerMinute;
+            if (!await AdvanceForAsync(pourMinutes, 1, castSteel: true, pourSteel: true))
+                return;
+            ladleRemainingLb = 0;
+            pump.Publish("Turret.LadleEmpty", new LadleEmpty(currentLadleNumber, elapsedMinutes));
+
+            if (currentLadleNumber < options.NumberLadlesInSequence)
+            {
+                pump.Publish(
+                    "Caster.LadleChangeStarted",
+                    new LadleChangeStarted(currentLadleNumber, currentLadleNumber + 1, elapsedMinutes));
+            }
         }
 
-        turret.Empty();
-        tundish.StopFilling();
         caster.BeginTailout();
         foreach (StrandMachine strand in strands)
-        {
             strand.BeginTailout();
-        }
-    }
 
-    /// <summary>Advances all strand counters and publishes each new one-foot section.</summary>
-    public IReadOnlyList<StrandAdvance> AdvanceStrands(double deltaMinutes) =>
-        strands.Select(strand => strand.Advance(deltaMinutes, widthInches, thicknessInches, densityLbPerCubicInch)).ToArray();
-
-    /// <summary>Applies ladle inflow and mass consumed by strand counter movement.</summary>
-    public void UpdateTundish(double addedLb, double castLb, double elapsedMinutes) =>
-        tundish.AddAndCast(addedLb, castLb, elapsedMinutes);
-
-    /// <summary>Uses the emergency transitions and reports the tundish mass left behind.</summary>
-    public void EmergencyStop(double elapsedMinutes)
-    {
-        double remaining = tundish.NetWeightLb;
-        caster.EmergencyStop();
-        turret.Empty();
-        tundish.StopFilling();
-        foreach (StrandMachine strand in strands)
+        turret.BeginRemoving();
+        double finalDrainMinutes = tundish.NetWeightLb / castRateLbPerMinute;
+        bool removalFinished = false;
+        double remainingRemovalMinutes = minutesToRemoveLadle;
+        while (finalDrainMinutes > Epsilon || remainingRemovalMinutes > Epsilon)
         {
-            strand.EmergencyStop();
+            double step = Math.Min(finalDrainMinutes, remainingRemovalMinutes);
+            if (step > Epsilon && !await AdvanceForAsync(step, 1, castSteel: true, pourSteel: false))
+                return;
+
+            finalDrainMinutes = Math.Max(0, tundish.NetWeightLb / castRateLbPerMinute);
+            remainingRemovalMinutes = Math.Max(0, remainingRemovalMinutes - step);
+            if (!removalFinished && remainingRemovalMinutes <= Epsilon)
+            {
+                turret.CompleteRemoval();
+                removalFinished = true;
+            }
+
+            if (tundish.NetWeightLb <= Epsilon)
+                break;
         }
 
-        caster.Pump.Publish("Caster.EmergencyStop", new CastingEnded("Emergency", remaining, elapsedMinutes));
-    }
+        if (!removalFinished)
+            turret.CompleteRemoval();
 
-    /// <summary>Completes tailout after the tundish inventory has been consumed.</summary>
-    public void Finish(double elapsedMinutes)
-    {
         tundish.Empty();
         foreach (StrandMachine strand in strands)
-        {
             strand.ReturnToIdle();
-        }
-
         caster.ReturnToIdle();
-        caster.Pump.Publish("Caster.Completed", new CastingEnded("Tundish empty", 0, elapsedMinutes));
+
+        pump.Publish(
+            "Caster.Completed",
+            new CastingEnded("Tundish empty; all ladles consumed", elapsedMinutes, ExpectedTotalStrandFeet));
     }
 
-    /// <summary>Releases resources owned by the simulation.</summary>
+    private double SlowdownFactor => options.LadleChangeStrandSlowdownPct / 100;
+
+    private async Task<bool> AdvanceForAsync(
+        double durationMinutes,
+        double strandSpeedFactor,
+        bool castSteel,
+        bool pourSteel)
+    {
+        double remainingMinutes = durationMinutes;
+        while (remainingMinutes > Epsilon)
+        {
+            if (IsEmergencyDue())
+            {
+                EmergencyStop();
+                return false;
+            }
+
+            double stepMinutes = Math.Min(MaximumStepMinutes, remainingMinutes);
+            if (castSteel && tundish.NetWeightLb > Epsilon)
+            {
+                foreach (StrandMachine strand in strands)
+                {
+                    stepMinutes = Math.Min(
+                        stepMinutes,
+                        strand.TimeToNextSectionMinutes(strandSpeedFactor));
+                }
+
+                if (!pourSteel && strandSpeedFactor > 0)
+                    stepMinutes = Math.Min(stepMinutes, tundish.NetWeightLb / (castRateLbPerMinute * strandSpeedFactor));
+            }
+
+            if (pourSteel)
+                stepMinutes = Math.Min(stepMinutes, ladleRemainingLb / castRateLbPerMinute);
+
+            if (options.EmergencyAfterMinutes is double emergencyAt)
+                stepMinutes = Math.Min(stepMinutes, Math.Max(0, emergencyAt - elapsedMinutes));
+
+            if (stepMinutes <= Epsilon)
+            {
+                if (IsEmergencyDue())
+                {
+                    EmergencyStop();
+                    return false;
+                }
+
+                break;
+            }
+
+            double addedLb = pourSteel
+                ? Math.Min(ladleRemainingLb, castRateLbPerMinute * stepMinutes)
+                : 0;
+            ladleRemainingLb -= addedLb;
+
+            IReadOnlyList<StrandAdvance> advances = castSteel && tundish.NetWeightLb > Epsilon
+                ? strands.Select(strand => strand.Advance(
+                    stepMinutes,
+                    strandSpeedFactor,
+                    options.WidthInches,
+                    options.ThicknessInches,
+                    options.SteelDensityLbPerCubicInch)).ToArray()
+                : Array.Empty<StrandAdvance>();
+
+            double castLb = advances.Sum(advance => advance.CounterDeltaInches *
+                options.WidthInches * options.ThicknessInches * options.SteelDensityLbPerCubicInch);
+            elapsedMinutes += stepMinutes;
+            tundish.AddAndCast(addedLb, castLb, elapsedMinutes);
+            remainingMinutes -= stepMinutes;
+
+            int wallDelay = (int)Math.Ceiling(
+                options.WallMillisecondsPerSimulationMinute * stepMinutes);
+            if (wallDelay > 0)
+                await Task.Delay(wallDelay);
+
+            if (IsEmergencyDue())
+            {
+                EmergencyStop();
+                return false;
+            }
+        }
+
+        return !stopped;
+    }
+
+    private bool IsEmergencyDue() =>
+        options.EmergencyAfterMinutes is double emergencyAt &&
+        elapsedMinutes + Epsilon >= emergencyAt;
+
+    private void EmergencyStop()
+    {
+        if (stopped)
+            return;
+
+        stopped = true;
+        double remaining = tundish.NetWeightLb;
+        caster.EmergencyStop();
+        turret.EmergencyEmpty();
+        tundish.StopFilling();
+        foreach (StrandMachine strand in strands)
+            strand.EmergencyStop();
+
+        pump.Publish(
+            "Caster.EmergencyStop",
+            new CastingEnded("Emergency stop", elapsedMinutes, remaining));
+    }
+
+    private static void ValidateOptions(CasterSimulationOptions value)
+    {
+        if (value.NumberStrands is < 1 or > 8)
+            throw new ArgumentOutOfRangeException(nameof(value.NumberStrands), "Use 1 to 8 strands.");
+        if (value.NumberLadlesInSequence < 1)
+            throw new ArgumentOutOfRangeException(nameof(value.NumberLadlesInSequence));
+        if (value.LadleNetWeightLb <= 0 ||
+            value.TundishTargetWeightLb <= 0 ||
+            value.MinimumTundishWeightLb < 0 ||
+            value.MinimumTundishWeightLb >= value.TundishTargetWeightLb ||
+            value.LadleNetWeightLb <= value.TundishTargetWeightLb)
+            throw new ArgumentException(
+                "Ladle weight must exceed the tundish target, and the target must exceed the nonnegative minimum.");
+        if (value.SpeedInchesPerMinute <= 0 ||
+            value.WidthInches <= 0 ||
+            value.ThicknessInches <= 0 ||
+            value.SteelDensityLbPerCubicInch <= 0)
+            throw new ArgumentException("Speed, cross-section, and steel density must be positive.");
+        if (value.LadleChangeStrandSlowdownPct is <= 0 or >= 100)
+            throw new ArgumentOutOfRangeException(nameof(value.LadleChangeStrandSlowdownPct));
+        if (value.MinutesToOpenLadle < 0)
+            throw new ArgumentOutOfRangeException(nameof(value.MinutesToOpenLadle));
+        if (value.ChangeoverSafetyMarginPct is < 0 or >= 100)
+            throw new ArgumentOutOfRangeException(nameof(value.ChangeoverSafetyMarginPct));
+        if (value.WallMillisecondsPerSimulationMinute < 0)
+            throw new ArgumentOutOfRangeException(nameof(value.WallMillisecondsPerSimulationMinute));
+        if (value.EmergencyAfterMinutes is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(value.EmergencyAfterMinutes));
+    }
+
     public void Dispose()
     {
     }
@@ -125,7 +348,11 @@ internal interface IStateEventPublisher
     void EnterState(string stateName);
 }
 
-internal abstract class PublishingMachine<TMachine, TState>(IEventPump pump, string machineName, string eventName)
+internal abstract class PublishingMachine<TMachine, TState>(
+    IEventPump pump,
+    Func<double> simulationMinute,
+    string machineName,
+    string eventName)
     : StateMachineBase<TMachine, TState>, IStateEventPublisher
     where TMachine : PublishingMachine<TMachine, TState>
     where TState : PublishingState<TMachine, TState>
@@ -135,10 +362,13 @@ internal abstract class PublishingMachine<TMachine, TState>(IEventPump pump, str
     public IEventPump Pump { get; } = pump;
     public string MachineName { get; } = machineName;
     public string EventName { get; } = eventName;
+    protected double SimulationMinute => simulationMinute();
 
     public void EnterState(string stateName)
     {
-        Pump.Publish(EventName, new StateChanged(MachineName, previous, stateName, DateTimeOffset.UtcNow));
+        Pump.Publish(
+            EventName,
+            new StateChanged(MachineName, previous, stateName, SimulationMinute));
         previous = stateName;
     }
 }
@@ -148,12 +378,14 @@ internal abstract class PublishingState<TMachine, TState>(TMachine machine, stri
     where TMachine : PublishingMachine<TMachine, TState>
     where TState : PublishingState<TMachine, TState>
 {
-    protected override void OnEnter(object? entryData) => ((IStateEventPublisher)StateMachine).EnterState(name);
+    protected override void OnEnter(object? entryData) =>
+        ((IStateEventPublisher)StateMachine).EnterState(name);
 }
 
 internal sealed class CasterMachine : PublishingMachine<CasterMachine, CasterState>
 {
-    public CasterMachine(IEventPump pump) : base(pump, "Caster", "Caster.StateChanged")
+    public CasterMachine(IEventPump pump, Func<double> simulationMinute)
+        : base(pump, simulationMinute, "Caster", "Caster.StateChanged")
     {
         AddState(new CasterIdle(this));
         AddState(new CasterReady(this));
@@ -163,23 +395,30 @@ internal sealed class CasterMachine : PublishingMachine<CasterMachine, CasterSta
         SetInitialState<CasterIdle>();
     }
 
+    public bool IsIdle => CurrentState is CasterIdle;
     public void MakeReady() => TransitionTo<CasterReady>();
 
-    public void BeginCasting(DateTimeOffset timeOpenedUtc, int strandCount)
+    public void BeginCasting(DateTimeOffset openedUtc, int strandCount)
     {
         if (TransitionTo<CasterCasting>())
-        {
-            Pump.Publish("Caster.Casting", new CastingStarted(timeOpenedUtc, strandCount));
-        }
+            Pump.Publish("Caster.Casting", new CastingStarted(openedUtc, strandCount, SimulationMinute));
     }
 
     public void BeginTailout() => TransitionTo<CasterTailout>();
-    public void EmergencyStop() => TransitionTo<CasterIdle>();
-    public void ReturnToIdle() => TransitionTo<CasterIdle>();
+    public void EmergencyStop()
+    {
+        if (!IsIdle)
+            TransitionTo<CasterIdle>();
+    }
+    public void ReturnToIdle()
+    {
+        if (!IsIdle)
+            TransitionTo<CasterIdle>();
+    }
 
     protected override void CreateValidTransitions()
     {
-        AddValidTransition<CasterIdle>(typeof(CasterReady));
+        AddValidTransition<CasterIdle>(typeof(CasterIdle), typeof(CasterReady));
         AddValidTransition<CasterReady>(typeof(CasterCasting), typeof(CasterIdle));
         AddValidTransition<CasterCasting>(typeof(CasterTailout), typeof(CasterIdle));
         AddValidTransition<CasterTailout>(typeof(CasterIdle));
@@ -195,52 +434,70 @@ internal sealed class CasterTailout(CasterMachine machine) : CasterState(machine
 
 internal sealed class TurretMachine : PublishingMachine<TurretMachine, TurretState>
 {
-    public TurretMachine(IEventPump pump) : base(pump, "Turret", "Turret.StateChanged")
+    public TurretMachine(IEventPump pump, Func<double> simulationMinute)
+        : base(pump, simulationMinute, "Turret", "Turret.StateChanged")
     {
         AddState(new TurretEmptyState(this));
+        AddState(new TurretLoadingState(this));
         AddState(new TurretLoadedState(this));
+        AddState(new TurretOpeningState(this));
         AddState(new TurretOpenedState(this));
+        AddState(new TurretRemovingState(this));
         CreateValidTransitions();
         SetInitialState<TurretEmptyState>();
     }
 
-    public bool IsOpen => CurrentState is TurretOpenedState;
+    public bool IsEmpty => CurrentState is TurretEmptyState;
 
-    public void Load(double netWeightLb)
+    public void BeginLoading(int ladleNumber) => TransitionTo<TurretLoadingState>();
+
+    public void CompleteLoading(double netWeightLb, int ladleNumber)
     {
         if (TransitionTo<TurretLoadedState>())
-        {
-            Pump.Publish("Turret.Loaded", new CasterExample.TurretLoaded(netWeightLb));
-        }
+            Pump.Publish("Turret.Loaded", new TurretLoaded(netWeightLb, ladleNumber, SimulationMinute));
     }
 
-    public void Open(DateTimeOffset timeOpenedUtc)
+    public void BeginOpening() => TransitionTo<TurretOpeningState>();
+
+    public void CompleteOpening(DateTimeOffset openedUtc, int ladleNumber)
     {
         if (TransitionTo<TurretOpenedState>())
-        {
-            Pump.Publish("Turret.Opened", new CasterExample.TurretOpened(timeOpenedUtc));
-        }
+            Pump.Publish("Turret.Opened", new TurretOpened(openedUtc, ladleNumber, SimulationMinute));
     }
 
-    public void Empty() => TransitionTo<TurretEmptyState>();
+    public void BeginRemoving() => TransitionTo<TurretRemovingState>();
+    public void CompleteRemoval() => TransitionTo<TurretEmptyState>();
+
+    public void EmergencyEmpty()
+    {
+        if (!IsEmpty)
+            TransitionTo<TurretEmptyState>();
+    }
 
     protected override void CreateValidTransitions()
     {
-        AddValidTransition<TurretEmptyState>(typeof(TurretLoadedState));
-        AddValidTransition<TurretLoadedState>(typeof(TurretOpenedState), typeof(TurretEmptyState));
-        AddValidTransition<TurretOpenedState>(typeof(TurretEmptyState));
+        AddValidTransition<TurretEmptyState>(typeof(TurretLoadingState));
+        AddValidTransition<TurretLoadingState>(typeof(TurretLoadedState), typeof(TurretEmptyState));
+        AddValidTransition<TurretLoadedState>(typeof(TurretOpeningState), typeof(TurretEmptyState));
+        AddValidTransition<TurretOpeningState>(typeof(TurretOpenedState), typeof(TurretEmptyState));
+        AddValidTransition<TurretOpenedState>(typeof(TurretRemovingState));
+        AddValidTransition<TurretRemovingState>(typeof(TurretEmptyState));
     }
 }
 
 internal abstract class TurretState(TurretMachine machine, string name)
     : PublishingState<TurretMachine, TurretState>(machine, name) { }
 internal sealed class TurretEmptyState(TurretMachine machine) : TurretState(machine, "Empty") { }
+internal sealed class TurretLoadingState(TurretMachine machine) : TurretState(machine, "Loading") { }
 internal sealed class TurretLoadedState(TurretMachine machine) : TurretState(machine, "Loaded") { }
+internal sealed class TurretOpeningState(TurretMachine machine) : TurretState(machine, "Opening") { }
 internal sealed class TurretOpenedState(TurretMachine machine) : TurretState(machine, "Opened") { }
+internal sealed class TurretRemovingState(TurretMachine machine) : TurretState(machine, "Removing") { }
 
 internal sealed class TundishMachine : PublishingMachine<TundishMachine, TundishState>
 {
-    public TundishMachine(IEventPump pump) : base(pump, "Tundish", "Tundish.StateChanged")
+    public TundishMachine(IEventPump pump, Func<double> simulationMinute)
+        : base(pump, simulationMinute, "Tundish", "Tundish.StateChanged")
     {
         AddState(new TundishIdle(this));
         AddState(new TundishFilling(this));
@@ -250,13 +507,23 @@ internal sealed class TundishMachine : PublishingMachine<TundishMachine, Tundish
 
     public double NetWeightLb { get; private set; }
     public void BeginFilling() => TransitionTo<TundishFilling>();
-    public void StopFilling() => TransitionTo<TundishIdle>();
-    public void Empty() => TransitionTo<TundishIdle>();
+    public void StopFilling()
+    {
+        if (CurrentState is TundishFilling)
+            TransitionTo<TundishIdle>();
+    }
+    public void Empty()
+    {
+        NetWeightLb = 0;
+        StopFilling();
+    }
 
-    public void AddAndCast(double addedLb, double castLb, double elapsedMinutes)
+    public void AddAndCast(double addedLb, double castLb, double simulationMinute)
     {
         NetWeightLb = Math.Max(0, NetWeightLb + addedLb - castLb);
-        Pump.Publish("Tundish.WeightChanged", new TundishWeightChanged(NetWeightLb, addedLb, castLb, elapsedMinutes));
+        Pump.Publish(
+            "Tundish.WeightChanged",
+            new TundishWeightChanged(NetWeightLb, addedLb, castLb, simulationMinute));
     }
 
     protected override void CreateValidTransitions()
@@ -278,8 +545,8 @@ internal sealed class StrandMachine : PublishingMachine<StrandMachine, StrandSta
     private long sectionCounter;
     private double counterInches;
 
-    public StrandMachine(IEventPump pump, int id, double speedInchesPerMinute)
-        : base(pump, $"Strand {id}", "Strand.StateChanged")
+    public StrandMachine(IEventPump pump, Func<double> simulationMinute, int id, double speedInchesPerMinute)
+        : base(pump, simulationMinute, $"Strand {id}", "Strand.StateChanged")
     {
         this.id = id;
         this.speedInchesPerMinute = speedInchesPerMinute;
@@ -290,28 +557,62 @@ internal sealed class StrandMachine : PublishingMachine<StrandMachine, StrandSta
         SetInitialState<StrandIdle>();
     }
 
+    public double CounterFeet => counterInches / 12;
+    public bool IsIdle => CurrentState is StrandIdle;
     public void BeginCasting() => TransitionTo<StrandCasting>();
-    public void BeginTailout() => TransitionTo<StrandTailout>();
-    public void EmergencyStop() => TransitionTo<StrandIdle>();
-    public void ReturnToIdle() => TransitionTo<StrandIdle>();
 
-    public StrandAdvance Advance(double deltaMinutes, double widthInches, double thicknessInches, double densityLbPerCubicInch)
+    public void BeginTailout()
     {
-        if (CurrentState is not StrandCasting and not StrandTailout)
-        {
+        if (TransitionTo<StrandTailout>())
+            Pump.Publish("Strand.TailoutStarted", new TailoutStarted(id, CounterFeet, SimulationMinute));
+    }
+
+    public void EmergencyStop()
+    {
+        if (!IsIdle)
+            TransitionTo<StrandIdle>();
+    }
+
+    public void ReturnToIdle()
+    {
+        if (!IsIdle)
+            TransitionTo<StrandIdle>();
+    }
+
+    public double TimeToNextSectionMinutes(double speedFactor)
+    {
+        if (speedFactor <= 0 || IsIdle)
+            return double.PositiveInfinity;
+
+        double remainder = counterInches % 12;
+        double inchesToSection = remainder < Epsilon ? 12 : 12 - remainder;
+        return inchesToSection / (speedInchesPerMinute * speedFactor);
+    }
+
+    public StrandAdvance Advance(
+        double deltaMinutes,
+        double speedFactor,
+        double widthInches,
+        double thicknessInches,
+        double densityLbPerCubicInch)
+    {
+        if (IsIdle || speedFactor <= 0)
             return new StrandAdvance(0, Array.Empty<SectionProduced>());
-        }
 
         double previousCounter = counterInches;
-        counterInches += speedInchesPerMinute * deltaMinutes;
-        long completedFeet = (long)Math.Floor(counterInches / 12);
+        counterInches += speedInchesPerMinute * speedFactor * deltaMinutes;
+        long completedFeet = (long)Math.Floor((counterInches + Epsilon) / 12);
         var sections = new List<SectionProduced>();
         while (sectionCounter < completedFeet)
         {
             sectionCounter++;
             var section = new SectionProduced(
-                Guid.NewGuid(), id, sectionCounter, sectionCounter * 12,
-                widthInches * thicknessInches * 12 * densityLbPerCubicInch);
+                Guid.NewGuid(),
+                id,
+                sectionCounter,
+                sectionCounter * 12,
+                widthInches * thicknessInches * 12 * densityLbPerCubicInch,
+                SimulationMinute);
             sections.Add(section);
             Pump.Publish("Section", section);
         }
@@ -333,5 +634,4 @@ internal sealed class StrandIdle(StrandMachine machine) : StrandState(machine, "
 internal sealed class StrandCasting(StrandMachine machine) : StrandState(machine, "Casting") { }
 internal sealed class StrandTailout(StrandMachine machine) : StrandState(machine, "Tailout") { }
 
-/// <summary>Records strand counter movement and sections produced in one update.</summary>
 internal sealed record StrandAdvance(double CounterDeltaInches, IReadOnlyList<SectionProduced> Sections);
