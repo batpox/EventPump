@@ -50,7 +50,9 @@ dotnet run --project CasterExample/SamplePublisher -p:LiveUiSourcePath=/path/to/
 ~~~
 
 The LiveUi server uses the local metalTools discovery registry, starts its update loop while
-waiting for Enter, and continues servicing it on the simulation thread during the run.
+waiting for Enter, and continues servicing it on the simulation thread during the run. When Enter
+is pressed, the publisher snapshots the current settings so edits during a run cannot change
+calculated flow rates partway through the sequence.
 
 ## State sequences
 
