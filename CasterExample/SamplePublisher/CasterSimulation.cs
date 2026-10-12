@@ -553,7 +553,7 @@ internal sealed class TundishMachine : PublishingMachine<TundishMachine, Tundish
     public void AddAndCast(double addedLb, double castLb, double simulationMinute)
     {
         NetWeightLb = Math.Max(0, NetWeightLb + addedLb - castLb);
-        if (addedLb <= Epsilon && castLb <= Epsilon)
+        if (addedLb <= 1e-8 && castLb <= 1e-8)
             return;
 
         Pump.Publish(
