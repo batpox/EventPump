@@ -60,8 +60,8 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
     <p>Build from the repository root with <code>dotnet build EventPump.sln</code>. Start the long-running service in one terminal:</p>
     <pre><code>dotnet run --project examples/SampleEventPump</code></pre>
     <p>Start a subscriber first, then the caster publisher in separate terminals:</p>
-    <pre><code>dotnet run --project examples/CasterExample/SampleSubscriber
-dotnet run --project examples/CasterExample/SamplePublisher</code></pre>
+    <pre><code>dotnet run --project CasterExample/SampleSubscriber
+dotnet run --project CasterExample/SamplePublisher</code></pre>
     <p><code>CasterExample</code> models the caster, turret, tundish, and strands with <code>metalTools.StateMachine</code>. It publishes state changes, ladle events, tundish mass updates, and one-foot section events.</p>
     <p>To see two components use a LocalPump without starting the service:</p>
     <pre><code>dotnet run --project examples/SampleLocalPumpAndClients</code></pre>
