@@ -51,7 +51,7 @@ deployment, publish DiscoveryHost for the target platform and set Launch.HostPat
 Disposing a client or server does not stop the shared host; unregister does not
 launch a replacement during shutdown.
 
-`SamplePublisher` and `SampleSubscriber` under `examples/CasterExample` select
+`SamplePublisher` and `SampleSubscriber` under `CasterExample` select
 `SampleEventPump` through the registry. Run the subscriber before the publisher;
 DiscoveryHost starts automatically, but the `SampleEventPump` service must be running. The optional
 SampleEventPump.LiveUi uses the same registry settings and current LiveUi.Core APIs.
