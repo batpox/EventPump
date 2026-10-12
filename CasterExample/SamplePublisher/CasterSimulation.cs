@@ -575,6 +575,7 @@ internal sealed class TundishFilling(TundishMachine machine) : TundishState(mach
 
 internal sealed class StrandMachine : PublishingMachine<StrandMachine, StrandState>
 {
+    private const double Epsilon = 1e-8;
     private readonly int id;
     private readonly double speedInchesPerMinute;
     private readonly double targetCounterInches;
