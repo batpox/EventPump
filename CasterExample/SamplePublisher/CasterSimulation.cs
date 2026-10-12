@@ -104,17 +104,23 @@ internal sealed class CasterSimulation : IDisposable
 
         currentLadleNumber = 1;
         ladleRemainingLb = options.LadleNetWeightLb;
-        turret.BeginLoading(currentLadleNumber);
-        if (!await AdvanceForAsync(minutesToLoadLadle, 0, castSteel: false, pourSteel: false))
+        if (!await TransitionWithTimeAsync(
+                () => turret.BeginLoading(currentLadleNumber),
+                minutesToLoadLadle,
+                () => turret.CompleteLoading(ladleRemainingLb, currentLadleNumber)))
             return;
-        turret.CompleteLoading(ladleRemainingLb, currentLadleNumber);
         caster.MakeReady();
 
-        turret.BeginOpening();
-        if (!await AdvanceForAsync(options.MinutesToOpenLadle, 0, castSteel: false, pourSteel: false))
+        DateTimeOffset firstOpenUtc = DateTimeOffset.MinValue;
+        if (!await TransitionWithTimeAsync(
+                turret.BeginOpening,
+                options.MinutesToOpenLadle,
+                () =>
+                {
+                    firstOpenUtc = DateTimeOffset.UtcNow;
+                    turret.CompleteOpening(firstOpenUtc, currentLadleNumber);
+                }))
             return;
-        DateTimeOffset firstOpenUtc = DateTimeOffset.UtcNow;
-        turret.CompleteOpening(firstOpenUtc, currentLadleNumber);
         tundish.BeginFilling();
 
         double initialFillMinutes = options.TundishTargetWeightLb / castRateLbPerMinute;
@@ -129,21 +135,33 @@ internal sealed class CasterSimulation : IDisposable
         {
             if (currentLadleNumber > 1)
             {
-                turret.BeginRemoving();
-                if (!await AdvanceForAsync(minutesToRemoveLadle, SlowdownFactor, castSteel: true, pourSteel: false))
+                if (!await TransitionWithTimeAsync(
+                        turret.BeginRemoving,
+                        minutesToRemoveLadle,
+                        turret.CompleteRemoval,
+                        SlowdownFactor,
+                        castSteel: true,
+                        pourSteel: false))
                     return;
-                turret.CompleteRemoval();
 
                 ladleRemainingLb = options.LadleNetWeightLb;
-                turret.BeginLoading(currentLadleNumber);
-                if (!await AdvanceForAsync(minutesToLoadLadle, SlowdownFactor, castSteel: true, pourSteel: false))
+                if (!await TransitionWithTimeAsync(
+                        () => turret.BeginLoading(currentLadleNumber),
+                        minutesToLoadLadle,
+                        () => turret.CompleteLoading(ladleRemainingLb, currentLadleNumber),
+                        SlowdownFactor,
+                        castSteel: true,
+                        pourSteel: false))
                     return;
-                turret.CompleteLoading(ladleRemainingLb, currentLadleNumber);
 
-                turret.BeginOpening();
-                if (!await AdvanceForAsync(options.MinutesToOpenLadle, SlowdownFactor, castSteel: true, pourSteel: false))
+                if (!await TransitionWithTimeAsync(
+                        turret.BeginOpening,
+                        options.MinutesToOpenLadle,
+                        () => turret.CompleteOpening(DateTimeOffset.UtcNow, currentLadleNumber),
+                        SlowdownFactor,
+                        castSteel: true,
+                        pourSteel: false))
                     return;
-                turret.CompleteOpening(DateTimeOffset.UtcNow, currentLadleNumber);
 
                 double recoveryDeficitLb = options.TundishTargetWeightLb - tundish.NetWeightLb;
                 if (recoveryDeficitLb > Epsilon)
@@ -198,6 +216,22 @@ internal sealed class CasterSimulation : IDisposable
     }
 
     private double SlowdownFactor => options.LadleChangeStrandSlowdownPct / 100;
+
+    private async Task<bool> TransitionWithTimeAsync(
+        Action beginTransition,
+        double durationMinutes,
+        Action completeTransition,
+        double strandSpeedFactor = 0,
+        bool castSteel = false,
+        bool pourSteel = false)
+    {
+        beginTransition();
+        if (!await AdvanceForAsync(durationMinutes, strandSpeedFactor, castSteel, pourSteel))
+            return false;
+
+        completeTransition();
+        return true;
+    }
 
     private async Task<bool> AdvanceForAsync(
         double durationMinutes,
