@@ -35,6 +35,23 @@ dotnet run --project CasterExample/SamplePublisher -- --emergency-after-minutes 
 
 The optional emergency time is measured in simulation minutes.
 
+## LiveUi options
+
+The publisher starts a LiveUi server and registers the `CasterSimulationOptions` target as
+`CasterExample`. The target groups the model settings and gives LiveUi ranges, steps, and
+tooltip descriptions. Each option also has an XML `<summary>`; the LiveUi tooltip text is
+provided by the matching `LiveUiAttribute.Description`.
+
+LiveUi is in the sibling `LiveUI` repository. Build and run the publisher with that checkout
+available:
+
+~~~sh
+dotnet run --project CasterExample/SamplePublisher -p:LiveUiSourcePath=/path/to/LiveUI
+~~~
+
+The LiveUi server uses the local metalTools discovery registry, starts its update loop while
+waiting for Enter, and continues servicing it on the simulation thread during the run.
+
 ## State sequences
 
 | Equipment | Normal sequence | Emergency or completion |
