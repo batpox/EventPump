@@ -177,9 +177,9 @@ dotnet build EventPump.sln
 dotnet run --project tests/EventPump.Smoke
 dotnet run --project source/EventPump.Service -- eventpump.json
 # In other terminals:
-dotnet run --project examples/CasterExample/SampleSubscriber
+dotnet run --project CasterExample/SampleSubscriber
 # In another terminal:
-dotnet run --project examples/CasterExample/SamplePublisher
+dotnet run --project CasterExample/SamplePublisher
 dotnet run --project examples/SampleLocalPumpAndClients
 ```
 
