@@ -1,4 +1,5 @@
 using EventPumpCore;
+using LiveUi.Server;
 
 int numberStrands;
 int numberLadles;
@@ -46,12 +47,28 @@ using var pump = new GlobalPumpClient(new EventPumpOptions
 });
 pump.Diagnostics.Error += error => Console.Error.WriteLine($"EventPump {error.Operation}: {error.Message}");
 
-using var caster = new CasterSimulation(pump, options);
+// Start the LiveUi host and register the decorated options target before the simulation begins.
+using var liveUi = new LiveUiServer(new LiveUiServerSettings
+{
+    ServiceName = "CasterExample",
+    DiscoveryLaunch = new() { Enabled = true }
+});
+liveUi.CreateAndRegisterTarget(options);
+liveUi.StartLiveUiServer();
 
-Console.WriteLine("CasterExample publisher connected.");
+Console.WriteLine($"CasterExample publisher connected; LiveUi at {liveUi.IpcAddress}.");
 Console.WriteLine("Press Enter to initiate the first ladle load; press Ctrl+C to exit.");
-Console.ReadLine();
 
+// Keep servicing the LiveUi request loop while waiting for the operator to start the run.
+Task<string?> inputTask = Task.Run(Console.ReadLine);
+while (!inputTask.IsCompleted)
+{
+    liveUi.Update();
+    await Task.Delay(20);
+}
+await inputTask;
+
+using var caster = new CasterSimulation(pump, options, liveUi.Update);
 await caster.RunAsync();
 Console.WriteLine($"Simulation ended after {caster.ElapsedMinutes:N2} simulated minutes.");
 return 0;
