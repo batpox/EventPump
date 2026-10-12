@@ -68,7 +68,9 @@ while (!inputTask.IsCompleted)
 }
 await inputTask;
 
-using var caster = new CasterSimulation(pump, options, liveUi.Update);
+// Snapshot the edited values so a LiveUi change cannot invalidate calculated flow rates mid-run.
+var runOptions = options.Snapshot();
+using var caster = new CasterSimulation(pump, runOptions, liveUi.Update);
 await caster.RunAsync();
 Console.WriteLine($"Simulation ended after {caster.ElapsedMinutes:N2} simulated minutes.");
 return 0;
