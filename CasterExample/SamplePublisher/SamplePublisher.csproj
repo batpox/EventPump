@@ -6,6 +6,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LiveUiSourcePath Condition="'$(LiveUiSourcePath)' == ''">../../../LiveUI</LiveUiSourcePath>
   </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(LiveUiSourcePath)/source/LiveUi.Server/LiveUi.Server.csproj')">
+    <DefineConstants>$(DefineConstants);LIVEUI</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(LiveUiSourcePath)/source/LiveUi.Server/LiveUi.Server.csproj')">
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../source/EventPump/EventPump.csproj" />
     <ProjectReference Include="$(LiveUiSourcePath)/source/LiveUi.Server/LiveUi.Server.csproj" />
