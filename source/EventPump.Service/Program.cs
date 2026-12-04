@@ -22,7 +22,6 @@ try
         pump.Stop();
     };
 
-    Console.WriteLine($"GlobalPump listening on {settings.PublishEndpoint} and {settings.SubscribeEndpoint}");
     Console.CancelKeyPress += stopHandler;
     try
     {
