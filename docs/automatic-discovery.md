@@ -79,7 +79,7 @@ local collision and restart exercise. It holds the preferred control port
 open, starts the client first, verifies delivery, and restarts the pump in
 a different range.
 
-To try DNS-SD across two machines on the same LAN:
+To try DNS-SD across two machines on the same LAN, prepare a local feed from current metalTools using `tools/Use-MetalTools.ps1`. Add `-p:EnableRegistryMdns=true` to the client `dotnet run` commands until the mDNS package is published.
 
 1. Start the [standalone DiscoveryHost](https://github.com/batpox/metalTools/blob/main/docs/automatic-discovery.md#optional-lan-advertisement)
    with `Discovery:MdnsInstance=TestRegistry` and a LAN-facing listener.
