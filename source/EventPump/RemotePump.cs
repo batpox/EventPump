@@ -1,5 +1,6 @@
 using System.Text.Json;
 using metalTools.ServiceDiscovery;
+using metalTools.ServiceDiscovery.Mdns;
 using NetMQ;
 using NetMQ.Sockets;
 
@@ -11,6 +12,7 @@ internal sealed class RemotePump : IDisposable
     private PumpEndpoints? endpoints;
     private readonly DiscoveryClient? discovery;
     private readonly string serviceName;
+    private readonly Func<CancellationToken, Task<PumpEndpoints?>>? resolveEndpoints;
     private readonly object discoveryGate = new();
     private readonly CancellationTokenSource stop = new();
     private readonly Thread receiver;
@@ -35,10 +37,20 @@ internal sealed class RemotePump : IDisposable
         EventPumpDiagnostics diagnostics)
     {
         serviceName = options.Discovery.ServiceName;
-        if (options.Discovery.Enabled)
+        if (!options.Discovery.Enabled)
+            endpoints = new PumpEndpoints(options.PublishEndpoint, options.SubscribeEndpoint, options.ControlEndpoint);
+        else if (!string.IsNullOrWhiteSpace(options.Discovery.RegistryMdnsInstance))
+        {
+            string instance = options.Discovery.RegistryMdnsInstance;
+            var mdns = MdnsDiscovery.OnLocalNetwork();
+            resolveEndpoints = token => PumpDiscovery.ResolveLanAsync(mdns, instance, serviceName, token);
+        }
+        else
+        {
             discovery = DiscoveryService.At(options.Discovery.Host, options.Discovery.Port)
                 .WithAutomaticStartup(options.Discovery.Launch);
-        else endpoints = new PumpEndpoints(options.PublishEndpoint, options.SubscribeEndpoint, options.ControlEndpoint);
+            resolveEndpoints = token => PumpDiscovery.ResolveAsync(discovery, serviceName, token);
+        }
         this.dispatch = dispatch;
         this.diagnostics = diagnostics;
 
@@ -262,7 +274,7 @@ internal sealed class RemotePump : IDisposable
         }
         catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
         {
-            if (discovery is not null && !unregister) Volatile.Write(ref endpoints, null);
+            if (resolveEndpoints is not null && !unregister) Volatile.Write(ref endpoints, null);
             if (!stop.IsCancellationRequested)
             {
                 diagnostics.Failed("Registration", ex);
@@ -281,7 +293,7 @@ internal sealed class RemotePump : IDisposable
             current = Volatile.Read(ref endpoints);
             if (current is not null) return current;
             // Public APIs are synchronous; keep registry continuations off a caller's UI context.
-            current = Task.Run(() => PumpDiscovery.ResolveAsync(discovery!, serviceName, stop.Token))
+            current = Task.Run(() => resolveEndpoints!(stop.Token))
                 .GetAwaiter().GetResult() ?? throw new InvalidOperationException($"GlobalPump '{serviceName}' is not registered yet.");
             Volatile.Write(ref endpoints, current);
             return current;
