@@ -1,3 +1,4 @@
+using metalTools.PortDiscovery;
 using NetMQ;
 using NetMQ.Sockets;
 using System.Text.Json;
@@ -13,6 +14,12 @@ public sealed class GlobalPumpSettings
     public string SubscribeEndpoint { get; set; } = "tcp://127.0.0.1:51251";
     /// <summary>Sets the endpoint for subscriber registration and queries.</summary>
     public string ControlEndpoint { get; set; } = "tcp://127.0.0.1:51252";
+    /// <summary>Allocates the three TCP listeners from the shared port pool when enabled.</summary>
+    public bool UsePortPool { get; set; }
+    /// <summary>Sets the first port of an optional inclusive pool.</summary>
+    public int? FirstPort { get; set; }
+    /// <summary>Sets the last port of an optional inclusive pool.</summary>
+    public int? LastPort { get; set; }
     /// <summary>Sets the file used to record accepted events before acknowledgment.</summary>
     public string JournalPath { get; set; } = "eventpump-journal.jsonl";
     /// <summary>Reserves the option to enable LiveUi hosting in a future integration.</summary>
@@ -80,17 +87,22 @@ public sealed class GlobalPump : IDisposable
         PumpAdvertisements? advertisements = null;
         try
         {
-            intake = OpenResponse(settings.PublishEndpoint);
-            control = OpenResponse(settings.ControlEndpoint);
-            outbound = OpenPublisher();
-            if (settings.Discovery.Enabled) advertisements = new PumpAdvertisements(settings, ServerInstanceId, diagnostics);
+            TcpPortRange? range = GetPortRange();
+            intake = OpenEndpoint(settings.PublishEndpoint, range, OpenResponse, out string publishEndpoint);
+            control = OpenEndpoint(settings.ControlEndpoint, range, OpenResponse, out string controlEndpoint);
+            outbound = OpenEndpoint(settings.SubscribeEndpoint, range, OpenPublisher, out string subscribeEndpoint);
+            var endpoints = new PumpEndpoints(publishEndpoint, subscribeEndpoint, controlEndpoint);
+            if (settings.Discovery.Enabled)
+                advertisements = new PumpAdvertisements(settings.Discovery, endpoints, ServerInstanceId, diagnostics);
+
+            Console.WriteLine($"{DateTimeOffset.Now:O} GlobalPump {ServerInstanceId} listening on {publishEndpoint}, {subscribeEndpoint}, {controlEndpoint}.");
 
             while (!stop.IsCancellationRequested)
             {
-                if (TryReceive(ref control, settings.ControlEndpoint, TimeSpan.Zero, out var registrationJson))
+                if (TryReceive(ref control, controlEndpoint, TimeSpan.Zero, out var registrationJson))
                 {
                     var reply = HandleRegistration(registrationJson!);
-                    SendReply(ref control, settings.ControlEndpoint, reply);
+                    SendReply(ref control, controlEndpoint, reply);
                 }
 
                 foreach (Action observer in Tick?.GetInvocationList() ?? Array.Empty<Delegate>())
@@ -105,7 +117,7 @@ public sealed class GlobalPump : IDisposable
                     }
                 }
 
-                if (!TryReceive(ref intake, settings.PublishEndpoint, TimeSpan.FromMilliseconds(100), out var json))
+                if (!TryReceive(ref intake, publishEndpoint, TimeSpan.FromMilliseconds(100), out var json))
                 {
                     continue;
                 }
@@ -123,14 +135,14 @@ public sealed class GlobalPump : IDisposable
                 catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
                 {
                     diagnostics.Failed("PublishValidation", ex);
-                    SendReply(ref intake, settings.PublishEndpoint, "ERROR: " + ex.Message);
+                    SendReply(ref intake, publishEndpoint, "ERROR: " + ex.Message);
                     continue;
                 }
 
                 // Journal failures are critical: never acknowledge data we failed to persist.
                 writer.WriteLine(json);
                 journal.Flush(flushToDisk: true);
-                SendReply(ref intake, settings.PublishEndpoint, message.Id.ToString("D"));
+                SendReply(ref intake, publishEndpoint, message.Id.ToString("D"));
                 diagnostics.PublishedEvent(message);
                 try
                 {
@@ -142,7 +154,7 @@ public sealed class GlobalPump : IDisposable
                     diagnostics.Failed("Broadcast", ex);
                     outbound.Dispose();
                     outbound = null;
-                    outbound = OpenPublisher();
+                    outbound = OpenPublisher(subscribeEndpoint);
                 }
             }
         }
@@ -153,11 +165,64 @@ public sealed class GlobalPump : IDisposable
         }
         finally
         {
-            advertisements?.Dispose();
-            intake?.Dispose();
-            control?.Dispose();
-            outbound?.Dispose();
+            try { advertisements?.Dispose(); }
+            finally
+            {
+                intake?.Dispose();
+                control?.Dispose();
+                outbound?.Dispose();
+            }
         }
+    }
+
+    private TcpPortRange? GetPortRange()
+    {
+        if (!settings.UsePortPool) return null;
+        if (!settings.Discovery.Enabled)
+            throw new InvalidOperationException("Pooled endpoints require registry discovery.");
+        if (settings.FirstPort is int first && settings.LastPort is int last)
+            return new TcpPortRange(first, last);
+        if (settings.FirstPort.HasValue || settings.LastPort.HasValue)
+            throw new ArgumentException("Set both FirstPort and LastPort for an explicit pool.");
+        return null;
+    }
+
+    private T OpenEndpoint<T>(string configuredEndpoint, TcpPortRange? range, Func<string, T> open,
+        out string boundEndpoint) where T : NetMQSocket
+    {
+        if (!settings.UsePortPool)
+        {
+            boundEndpoint = configuredEndpoint;
+            return open(boundEndpoint);
+        }
+
+        string endpoint = configuredEndpoint.StartsWith("tcp://*:", StringComparison.Ordinal)
+            ? configuredEndpoint.Replace("tcp://*:", "tcp://0.0.0.0:", StringComparison.Ordinal)
+            : configuredEndpoint;
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != "tcp" || uri.Port < 1)
+            throw new ArgumentException("Pooled binding requires a TCP endpoint with a port.", nameof(configuredEndpoint));
+
+        string selectedEndpoint = "";
+        T? socket = null;
+        bool TryBind(int port)
+        {
+            string candidate = TcpPortRange.BuildAddress(uri.Host, port);
+            try
+            {
+                socket = open(candidate);
+                selectedEndpoint = candidate;
+                return true;
+            }
+            catch (AddressAlreadyInUseException)
+            {
+                return false;
+            }
+        }
+
+        if (range is null) PortBinder.Bind(TryBind);
+        else PortBinder.Bind(range, TryBind, uri.Port);
+        boundEndpoint = selectedEndpoint;
+        return socket!;
     }
 
     private static ResponseSocket OpenResponse(string endpoint)
@@ -176,13 +241,13 @@ public sealed class GlobalPump : IDisposable
         }
     }
 
-    private PublisherSocket OpenPublisher()
+    private static PublisherSocket OpenPublisher(string endpoint)
     {
         var socket = new PublisherSocket();
         try
         {
             socket.Options.Linger = TimeSpan.Zero;
-            socket.Bind(settings.SubscribeEndpoint);
+            socket.Bind(endpoint);
             return socket;
         }
         catch
