@@ -1,6 +1,7 @@
 using System.Net;
 using metalTools.ServiceDiscovery;
 using metalTools.ServiceDiscovery.Hosting;
+using metalTools.ServiceDiscovery.Mdns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,8 @@ public sealed class EventPumpDiscoveryOptions
     public string Host { get; set; } = "127.0.0.1";
     /// <summary>Sets the discovery registry TCP port.</summary>
     public int Port { get; set; } = DiscoveryService.DefaultPort;
+    /// <summary>Sets the optional DNS-SD instance used by clients to locate a LAN registry.</summary>
+    public string? RegistryMdnsInstance { get; set; }
     /// <summary>Names the global server selected by its clients.</summary>
     public string ServiceName { get; set; } = "GlobalPump";
     /// <summary>Sets the reachable IP advertised for application sockets bound to a wildcard or hostname.</summary>
@@ -51,6 +54,26 @@ internal static class PumpDiscovery
         return new PumpEndpoints(Address(intake), Address(outbound), Address(control[0]));
     }
 
+    internal static async Task<PumpEndpoints?> ResolveLanAsync(
+        MdnsDiscovery mdns, string instance, string serviceName, CancellationToken token)
+    {
+        var registries = await mdns.FindAsync("_metaltools-reg._tcp", token).ConfigureAwait(false);
+        foreach (var endpoint in registries.Where(endpoint =>
+            endpoint.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+            string.Equals(endpoint.Instance, instance, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(endpoint => (endpoint.Address, endpoint.Port)))
+        {
+            using var registry = DiscoveryService.At(endpoint.Address.ToString(), endpoint.Port);
+            try
+            {
+                var result = await ResolveAsync(registry, serviceName, token).ConfigureAwait(false);
+                if (result is not null) return result;
+            }
+            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or TimeoutException) { }
+        }
+        return null;
+    }
+
     private static string Address(ServiceInfo service)
     {
         if (!string.Equals(service.Protocol, "tcp", StringComparison.OrdinalIgnoreCase))
@@ -64,14 +87,13 @@ internal sealed class PumpAdvertisements : IDisposable
     private readonly ServiceProvider services;
     private readonly IHostedService[] workers;
 
-    internal PumpAdvertisements(GlobalPumpSettings settings, Guid instance, EventPumpDiagnostics diagnostics)
+    internal PumpAdvertisements(EventPumpDiscoveryOptions options, PumpEndpoints endpoints, Guid instance, EventPumpDiagnostics diagnostics)
     {
-        var options = settings.Discovery;
         var collection = new ServiceCollection();
         collection.AddLogging(builder => builder.AddProvider(new DiagnosticLoggerProvider(diagnostics)));
-        Add("EventPump.Control", settings.ControlEndpoint, instance);
-        Add("EventPump.Publish", settings.PublishEndpoint, PumpDiscovery.EndpointId(instance, 1));
-        Add("EventPump.Subscribe", settings.SubscribeEndpoint, PumpDiscovery.EndpointId(instance, 2));
+        Add("EventPump.Control", endpoints.Control, instance);
+        Add("EventPump.Publish", endpoints.Publish, PumpDiscovery.EndpointId(instance, 1));
+        Add("EventPump.Subscribe", endpoints.Subscribe, PumpDiscovery.EndpointId(instance, 2));
         services = collection.BuildServiceProvider();
         workers = services.GetServices<IHostedService>().ToArray();
         foreach (var worker in workers) worker.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
