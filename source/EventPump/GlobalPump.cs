@@ -219,11 +219,22 @@ public sealed class GlobalPump : IDisposable
             }
         }
 
-        if (range is null) PortBinder.Bind(TryBind);
-        else PortBinder.Bind(range, TryBind, uri.Port);
+        if (range is not null)
+            PortBinder.Bind(range, TryBind, uri.Port);
+        else
+        {
+            // Compatibility with the released PortDiscovery package until it includes the default overload.
+            PortBinder.Bind(new TcpPortRange(1024, 65535), port => !DefaultExcludedPorts.Contains(port) && TryBind(port));
+        }
         boundEndpoint = selectedEndpoint;
         return socket!;
     }
+
+    private static readonly HashSet<int> DefaultExcludedPorts =
+    [
+        1433, 1521, 1883, 2049, 2375, 2376, 3000, 3306, 3389, 5000, 5001,
+        5432, 5672, 5900, 6379, 8000, 8080, 8443, 8883, 9000, 9090, 9200, 27017
+    ];
 
     private static ResponseSocket OpenResponse(string endpoint)
     {
