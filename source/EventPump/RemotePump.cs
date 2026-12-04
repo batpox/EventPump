@@ -1,6 +1,8 @@
 using System.Text.Json;
 using metalTools.ServiceDiscovery;
+#if EVENTPUMP_REGISTRY_MDNS
 using metalTools.ServiceDiscovery.Mdns;
+#endif
 using NetMQ;
 using NetMQ.Sockets;
 
@@ -41,9 +43,13 @@ internal sealed class RemotePump : IDisposable
             endpoints = new PumpEndpoints(options.PublishEndpoint, options.SubscribeEndpoint, options.ControlEndpoint);
         else if (!string.IsNullOrWhiteSpace(options.Discovery.RegistryMdnsInstance))
         {
+#if EVENTPUMP_REGISTRY_MDNS
             string instance = options.Discovery.RegistryMdnsInstance;
             var mdns = MdnsDiscovery.OnLocalNetwork();
             resolveEndpoints = token => PumpDiscovery.ResolveLanAsync(mdns, instance, serviceName, token);
+#else
+            throw new InvalidOperationException("Build EventPump with EnableRegistryMdns=true to discover a LAN registry.");
+#endif
         }
         else
         {
