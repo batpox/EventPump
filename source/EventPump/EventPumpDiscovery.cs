@@ -1,7 +1,9 @@
 using System.Net;
 using metalTools.ServiceDiscovery;
 using metalTools.ServiceDiscovery.Hosting;
+#if EVENTPUMP_REGISTRY_MDNS
 using metalTools.ServiceDiscovery.Mdns;
+#endif
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -54,6 +56,7 @@ internal static class PumpDiscovery
         return new PumpEndpoints(Address(intake), Address(outbound), Address(control[0]));
     }
 
+#if EVENTPUMP_REGISTRY_MDNS
     internal static async Task<PumpEndpoints?> ResolveLanAsync(
         MdnsDiscovery mdns, string instance, string serviceName, CancellationToken token)
     {
@@ -73,6 +76,8 @@ internal static class PumpDiscovery
         }
         return null;
     }
+
+#endif
 
     private static string Address(ServiceInfo service)
     {
