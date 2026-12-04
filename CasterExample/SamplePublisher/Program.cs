@@ -43,7 +43,11 @@ if (numberStrands is < 1 or > 8 || numberLadles < 1 || emergencyAfterMinutes is 
 
 using var pump = new GlobalPumpClient(new EventPumpOptions
 {
-    Discovery = new() { ServiceName = "SampleEventPump" }
+    Discovery = new()
+    {
+        ServiceName = "SampleEventPump",
+        RegistryMdnsInstance = Environment.GetEnvironmentVariable("EVENTPUMP_REGISTRY_MDNS_INSTANCE")
+    }
 });
 pump.Diagnostics.Error += error => Console.Error.WriteLine($"EventPump {error.Operation}: {error.Message}");
 
