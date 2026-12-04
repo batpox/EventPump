@@ -4,7 +4,7 @@ EventPump targets .NET 10. `LocalPump` remains entirely in-process: it never con
 starts, or advertises to DiscoveryHost. `GlobalPump` and `GlobalPumpClient` use the
 shared metalTools registry by default.
 
-The global server binds its three configured TCP sockets, then advertises
+The global server binds its three TCP sockets, then advertises
 `EventPump.Control`, `EventPump.Publish`, and `EventPump.Subscribe`. Records have a
 common service name and identifiers derived from the server instance ID. Clients
 only accept the complete endpoint set belonging to that instance; partial renewal
@@ -65,3 +65,37 @@ The existing smoke suite exercises explicit endpoint transport and recovery.
 `dotnet run --project tests/EventPump.DiscoverySmoke -c Release` checks client-first,
 server-first, registry replacement, changed application endpoints, actual delivery,
 registration removal, and LocalPump independence on Windows and Linux.
+
+## Pooled ports and the LAN example
+
+Set `GlobalPumpSettings.UsePortPool = true` to allocate the actual three
+listeners through metalTools. Set both `FirstPort` and `LastPort` for an
+inclusive range, or omit both for the shared default pool. The existing
+endpoint settings supply bind hosts. Within an explicit range their ports
+are preferred when eligible. All three listeners bind before registration.
+
+Run `dotnet run --project tests/EventPump.DiscoverySmoke -c Release` for a
+local collision and restart exercise. It holds the preferred control port
+open, starts the client first, verifies delivery, and restarts the pump in
+a different range.
+
+To try DNS-SD across two machines on the same LAN, prepare a local feed from current metalTools using `tools/Use-MetalTools.ps1`. Add `-p:EnableRegistryMdns=true` to the client `dotnet run` commands until the mDNS package is published.
+
+1. Start the [standalone DiscoveryHost](https://github.com/batpox/metalTools/blob/main/docs/automatic-discovery.md#optional-lan-advertisement)
+   with `Discovery:MdnsInstance=TestRegistry` and a LAN-facing listener.
+2. On the pump machine, set `EVENTPUMP_REGISTRY_HOST` to the registry's
+   LAN address and `EVENTPUMP_ADVERTISED_ADDRESS` to the pump's IPv4 address.
+   Set `EVENTPUMP_PORT_RANGE=51260-51279` and run
+   `dotnet run --project examples/SampleEventPump`.
+3. On the client machine, set `EVENTPUMP_REGISTRY_MDNS_INSTANCE=TestRegistry`
+   and run `dotnet run --project CasterExample/SampleSubscriber`.
+   Run the CasterExample publisher with the same variable and press Enter
+   to generate events. The publisher requires the LiveUI checkout.
+4. Keep the subscriber running. Restart SampleEventPump with
+   `EVENTPUMP_PORT_RANGE=51300-51319`, then run the publisher again.
+   The subscriber resolves the new endpoints and resumes delivery.
+
+The server renews registrations at its configured registry address. LAN
+clients browse `_metaltools-reg._tcp` before resolving the pump and browse
+again after registration fails. They do not auto-launch a local registry in
+this mode. Install Bonjour on Windows or Avahi on Linux.

@@ -17,6 +17,8 @@ var discovery = new EventPumpDiscoveryOptions
 };
 GlobalPump? server = null;
 Task? running = null;
+TcpListener? collision = null;
+int firstPort = 0;
 try
 {
     using (var local = new LocalPump())
@@ -34,6 +36,8 @@ try
     Require((await query.FindAsync("EventPump.Control", discovery.ServiceName)).Count == 0, "Unexpected server before startup.");
     StartServer();
     await WaitUntil(() => server!.Subscribers.GetRegistrations().Any(s => s.IsActive), "Client did not resolve the registered endpoints.");
+    var registered = await query.FindAsync("EventPump.Control", discovery.ServiceName);
+    Require(registered.Single().PortNumber != firstPort, "Control did not skip the occupied preferred port.");
     await Task.Delay(500); // Allow the SUB connection to complete before publishing a transient event.
     client.Publish("Discovery.Event");
     Require(received.Wait(TimeSpan.FromSeconds(5)), "Discovered publish/subscribe failed.");
@@ -56,10 +60,11 @@ try
     StartServer();
     await WaitUntilAsync(async () => (await query.FindAsync("EventPump.Control", discovery.ServiceName)).Count == 1,
         "Server-first startup did not advertise.");
-    Console.WriteLine("Discovery smoke passed: LocalPump, client-first, server-first, packaged host, registry recovery, changed endpoints, delivery, unregister.");
+    Console.WriteLine("Discovery smoke passed: LocalPump, client-first, server-first, packaged host, registry recovery, occupied port, changed endpoints, delivery, unregister.");
 }
 finally
 {
+    collision?.Stop();
     await StopServer();
     await KillNewHosts();
     Directory.Delete(folder, true);
@@ -67,14 +72,20 @@ finally
 
 void StartServer()
 {
-    var ports = new HashSet<int>();
-    while (ports.Count < 3) ports.Add(FreePort());
-    var selected = ports.ToArray();
+    int previousFirst = firstPort;
+    do
+    {
+        collision?.Stop();
+        collision = new TcpListener(IPAddress.Loopback, 0);
+        collision.Start();
+        firstPort = ((IPEndPoint)collision.LocalEndpoint).Port;
+    }
+    while (firstPort > 65515 || Math.Abs(firstPort - previousFirst) <= 20);
     server = new GlobalPump(new GlobalPumpSettings
     {
         Discovery = discovery, JournalPath = Path.Combine(folder, Guid.NewGuid() + ".jsonl"),
-        PublishEndpoint = $"tcp://127.0.0.1:{selected[0]}", SubscribeEndpoint = $"tcp://127.0.0.1:{selected[1]}",
-        ControlEndpoint = $"tcp://127.0.0.1:{selected[2]}"
+        UsePortPool = true, FirstPort = firstPort, LastPort = firstPort + 20,
+        ControlEndpoint = $"tcp://127.0.0.1:{firstPort}"
     });
     var current = server;
     running = Task.Run(current.Run);

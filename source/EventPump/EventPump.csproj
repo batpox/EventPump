@@ -14,9 +14,14 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
 
   </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableRegistryMdns)' == 'true'">
+    <DefineConstants>$(DefineConstants);EVENTPUMP_REGISTRY_MDNS</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="metalTools.ServiceDiscovery.Hosting" Version="26.10.11.1" />
     <PackageReference Include="metalTools.DiscoveryHost" Version="26.10.11.1" />
+    <PackageReference Include="metalTools.PortDiscovery" Version="26.10.11.1" />
+    <PackageReference Include="metalTools.ServiceDiscovery.Mdns" Version="26.10.11.1" Condition="'$(EnableRegistryMdns)' == 'true'" />
     <PackageReference Include="NetMQ" Version="4.0.4.4" />
   </ItemGroup>
   <ItemGroup>

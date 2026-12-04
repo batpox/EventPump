@@ -2,12 +2,18 @@ using EventPumpCore;
 
 try
 {
+    string registry = Environment.GetEnvironmentVariable("EVENTPUMP_REGISTRY_HOST") ?? "127.0.0.1";
+    string bind = Environment.GetEnvironmentVariable("EVENTPUMP_ADVERTISED_ADDRESS") ?? "127.0.0.1";
+    var bounds = Environment.GetEnvironmentVariable("EVENTPUMP_PORT_RANGE")?.Split('-', 2);
     var settings = new GlobalPumpSettings
     {
-        Discovery = new() { ServiceName = "SampleEventPump" },
-        PublishEndpoint = "tcp://127.0.0.1:51260",
-        SubscribeEndpoint = "tcp://127.0.0.1:51261",
-        ControlEndpoint = "tcp://127.0.0.1:51262",
+        Discovery = new() { ServiceName = "SampleEventPump", Host = registry, AdvertisedAddress = bind },
+        UsePortPool = true,
+        FirstPort = bounds is null ? null : int.Parse(bounds[0]),
+        LastPort = bounds is null ? null : int.Parse(bounds[1]),
+        PublishEndpoint = $"tcp://{bind}:51260",
+        SubscribeEndpoint = $"tcp://{bind}:51261",
+        ControlEndpoint = $"tcp://{bind}:51262",
         JournalPath = "sample-eventpump-journal.jsonl"
     };
 
@@ -20,8 +26,6 @@ try
     };
 
     Console.WriteLine("SampleEventPump is running until Ctrl+C.");
-    Console.WriteLine($"Publish: {settings.PublishEndpoint}");
-    Console.WriteLine($"Subscribe: {settings.SubscribeEndpoint}");
 
     Console.CancelKeyPress += stopHandler;
     try
