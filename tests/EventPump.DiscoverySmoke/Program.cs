@@ -1,19 +1,18 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 using EventPumpCore;
 using metalTools.ServiceDiscovery;
 
 var folder = Path.Combine(Path.GetTempPath(), "EventPumpDiscovery-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
-var prior = Process.GetProcessesByName("dotnet");
-var priorIds = prior.Select(p => p.Id).ToHashSet();
-foreach (var p in prior) p.Dispose();
+var tablePath = Path.Combine(folder, "registry.json");
 int registryPort = FreePort();
 var discovery = new EventPumpDiscoveryOptions
 {
     Port = registryPort, ServiceName = "DiscoverySmoke", Interval = TimeSpan.FromMilliseconds(100),
-    Launch = new DiscoveryLaunchOptions { TablePath = Path.Combine(folder, "registry.json"), StartupTimeout = TimeSpan.FromSeconds(15) }
+    Launch = new DiscoveryLaunchOptions { TablePath = tablePath, StartupTimeout = TimeSpan.FromSeconds(15) }
 };
 GlobalPump? server = null;
 Task? running = null;
@@ -41,7 +40,7 @@ try
     await Task.Delay(500); // Allow the SUB connection to complete before publishing a transient event.
     client.Publish("Discovery.Event");
     Require(received.Wait(TimeSpan.FromSeconds(5)), "Discovered publish/subscribe failed.");
-    await KillNewHosts();
+    await StopTestHosts();
     await WaitUntilAsync(async () => (await query.FindAsync("EventPump.Control", discovery.ServiceName)).Count == 1,
         "Registry was not restarted and registration restored.");
     var oldId = server!.ServerInstanceId;
@@ -55,7 +54,7 @@ try
     client.Publish("Discovery.Event");
     Require(received.Wait(TimeSpan.FromSeconds(5)), "Delivery failed after registry/server recovery.");
     await StopServer();
-    await KillNewHosts();
+    await StopTestHosts();
     // Server-first recovery follows the same registration policy.
     StartServer();
     await WaitUntilAsync(async () => (await query.FindAsync("EventPump.Control", discovery.ServiceName)).Count == 1,
@@ -66,7 +65,7 @@ finally
 {
     collision?.Stop();
     await StopServer();
-    await KillNewHosts();
+    await StopTestHosts();
     Directory.Delete(folder, true);
 }
 
@@ -98,10 +97,59 @@ async Task StopServer()
     server.Dispose();
     server = null;
 }
-async Task KillNewHosts()
+async Task StopTestHosts()
 {
-    foreach (var p in Process.GetProcessesByName("dotnet"))
-        using (p) if (!priorIds.Contains(p.Id)) { p.Kill(); await p.WaitForExitAsync(); }
+    // Only stop a DiscoveryHost launched for this test's unique registry file.
+    if (OperatingSystem.IsWindows())
+    {
+        using var query = Process.Start(new ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            ArgumentList =
+            {
+                "-NoProfile", "-Command",
+                $"ConvertTo-Json -InputObject @(Get-CimInstance Win32_Process -Filter 'ParentProcessId = {Environment.ProcessId}' | Select-Object ProcessId,CommandLine) -Compress"
+            }
+        })!;
+        var output = await query.StandardOutput.ReadToEndAsync();
+        await query.WaitForExitAsync();
+        if (query.ExitCode != 0) throw new InvalidOperationException("Could not identify DiscoveryHost processes.");
+        if (string.IsNullOrWhiteSpace(output)) return;
+        using var json = JsonDocument.Parse(output);
+        foreach (var child in json.RootElement.EnumerateArray())
+            if (child.GetProperty("CommandLine").GetString()?.Contains(tablePath, StringComparison.OrdinalIgnoreCase) == true)
+                await StopProcess(child.GetProperty("ProcessId").GetInt32());
+    }
+    else if (OperatingSystem.IsLinux())
+    {
+        foreach (string directory in Directory.EnumerateDirectories("/proc"))
+        {
+            if (!int.TryParse(Path.GetFileName(directory), out var pid) || pid == Environment.ProcessId) continue;
+            string arguments;
+            try { arguments = File.ReadAllText(Path.Combine(directory, "cmdline")); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            if (arguments.Split('\0').Contains(tablePath, StringComparer.Ordinal)) await StopProcess(pid);
+        }
+    }
+    else
+    {
+        throw new PlatformNotSupportedException("The discovery recovery smoke test supports Windows and Linux.");
+    }
+}
+
+static async Task StopProcess(int pid)
+{
+    try
+    {
+        using var process = Process.GetProcessById(pid);
+        process.Kill();
+        await process.WaitForExitAsync();
+    }
+    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+    {
+        // The process already exited.
+    }
 }
 static int FreePort()
 {

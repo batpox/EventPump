@@ -3,6 +3,7 @@
   "SubscribeEndpoint": "tcp://127.0.0.1:51251",
   "ControlEndpoint": "tcp://127.0.0.1:51252",
   "JournalPath": "eventpump-journal.jsonl",
+  "DiagnosticsDirectory": "logs",
   "LiveUiEnabled": false,
   "Logging": {
     "Enabled": true,

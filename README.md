@@ -1,4 +1,4 @@
-# EventPump prototype (.NET 10)
+# EventPump (.NET 10)
 
 See [server restart recovery](docs/server-recovery.md) for automatic subscription restoration, `OnServerStart` callbacks, wire compatibility, and server exception boundaries.
 
@@ -29,7 +29,7 @@ dotnet run --project CasterExample/SampleSubscriber
 dotnet run --project CasterExample/SamplePublisher
 ```
 
-`CasterExample` models timed ladle loading, tundish filling and recovery, strand slowdown during changeover, and tailout with `metalTools.StateMachine`. Press Enter in the publisher to initiate the first ladle load. See the [CasterExample README](CasterExample/README.md) for the timing model, equations, event topics, defaults, and command-line options. Start the global service above before these processes.
+`CasterExample` models timed ladle loading, tundish filling and recovery, strand slowdown during changeover, and tailout with `metalTools.StateMachine`. Press Enter in the publisher to initiate the first ladle load. See the [CasterExample README](CasterExample/README.md) for the timing model, equations, event topics, defaults, and command-line options. Start the global service above before these processes. The publisher uses LiveUi and requires a sibling LiveUI checkout. It builds separately from the core solution.
 
 For synchronous, in-process transitions with two subscribers and no service:
 
@@ -49,7 +49,7 @@ For the optional [LiveUi integration](integrations/EventPump.LiveUi), check out 
 
 Local handlers execute synchronously on the publishing thread. A client subscribed through `GlobalPumpClient`, even in the publishing process, receives the event only after a round trip through `GlobalPump`. Global events are journaled before acknowledgment, but broadcasts are best effort: startup, disconnects, and slow consumers may lose messages. The journal has no replay or retention policy. Timed-out publishes have an unknown outcome and retries can duplicate events. There is no authentication or automatic failover. Registrations are observational; they do not guarantee broadcast delivery. Avoid critical control events until these are addressed.
 
-Diagnostics expose published/received/error counts, configurable logging and `Log`/`Error` events. `LiveUiEnabled` on service settings is reserved for future integration.
+Diagnostics expose published/received/error counts, configurable logging and `Log`/`Error` events. An application can provide a caller-owned `ILoggerLite` in `EventPumpLoggingOptions.Sink`. The standalone service archives timestamped LoggerLite diagnostics under `logs/` by default. Set `DiagnosticsDirectory` in `eventpump.json` to change the path, or set it to `null` for console-only diagnostics. Event payload logging is off unless `IncludePayload` is enabled. LoggerLite diagnostics and the acknowledgment journal have independent lifecycles and delivery guarantees. `LiveUiEnabled` on service settings is reserved for future integration.
 
 ## Repository layout
 
@@ -74,3 +74,16 @@ EventPump is licensed under the [Apache License 2.0](LICENSE.txt). The library p
 ## Automatic global discovery
 
 GlobalPump advertises its bound endpoints through metalTools and GlobalPumpClient resolves them by service name. The shared local DiscoveryHost starts and recovers automatically; LocalPump remains independent. See [automatic discovery](https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md) for configuration, explicit endpoint mode, deployment, and recovery tests.
+
+
+## Verify and release
+
+```sh
+dotnet build EventPump.sln -c Release
+dotnet run --project tests/EventPump.Smoke -c Release
+dotnet run --project tests/EventPump.DiscoverySmoke -c Release
+dotnet pack source/EventPump/EventPump.csproj -c Release --no-build -o artifacts/packages
+python3 tools/verify_api_docs.py
+```
+
+The **2026.12.07** source release packs as NuGet **2026.12.7**. The GitHub publish workflow runs on a version tag or manual dispatch and uses NuGet trusted publishing. Configure the `EventPump` publishing policy for this repository, workflow `nuget-release.yml`, and environment `nuget-release`. The job uses the repository variable `NUGET_USER` for the authorized NuGet account. Verify the package is on the feed before upgrading dependent repositories.
