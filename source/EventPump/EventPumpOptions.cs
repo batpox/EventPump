@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using System.Text.Json.Serialization;
+using metalTools.LoggerLite;
 
 namespace EventPumpCore;
 
@@ -26,6 +28,9 @@ public sealed class EventPumpLoggingOptions
     public string EventPattern { get; set; } = ".*";
     /// <summary>Includes JSON payloads in diagnostic log entries.</summary>
     public bool IncludePayload { get; set; }
+    /// <summary>Routes diagnostics to a caller-owned LoggerLite logger without initializing a process-wide logger.</summary>
+    [JsonIgnore]
+    public ILoggerLite? Sink { get; set; }
 }
 
 /// <summary>Captures a published event and its optional JSON payload.</summary>
@@ -116,21 +121,37 @@ public sealed class EventPumpDiagnostics
     }
 
     /// <summary>Increments the error counter and reports the failed operation to error subscribers.</summary>
-    public void Failed(string operation, Exception exception)
+    public void Failed(string operation, Exception exception) => ReportError(operation, exception, true);
+
+    internal void Status(string message)
+    {
+        var line = $"{DateTimeOffset.UtcNow:O} {message}";
+        WriteSink(line, "EventPump.Status");
+    }
+
+    private void ReportError(string operation, Exception exception, bool writeSink)
     {
         Interlocked.Increment(ref errors);
-
         var error = new EventPumpError(DateTimeOffset.UtcNow, operation, exception.Message);
+        if (writeSink)
+            WriteSink($"{error.Timestamp:O} {error.Operation}: {error.Message}", "EventPump.Error");
+
         foreach (Action<EventPumpError> observer in Error?.GetInvocationList() ?? Array.Empty<Delegate>())
         {
-            try
-            {
-                observer(error);
-            }
+            try { observer(error); }
             catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
             {
-                // A diagnostic observer must not block the remaining observers or delivery.
+                // Observers are independent of delivery and of each other.
             }
+        }
+    }
+
+    private void WriteSink(string line, string category)
+    {
+        try { Volatile.Read(ref logging).Sink?.Log(line, category); }
+        catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
+        {
+            ReportError("LoggerLite", ex, false);
         }
     }
 
@@ -160,9 +181,17 @@ public sealed class EventPumpDiagnostics
                 line += $" {message.PayloadJson}";
             }
 
-            Log?.Invoke(line);
+            WriteSink(line, "EventPump.Event");
+            foreach (Action<string> observer in Log?.GetInvocationList() ?? Array.Empty<Delegate>())
+            {
+                try { observer(line); }
+                catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
+                {
+                    Failed("Logging", ex);
+                }
+            }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
         {
             Failed("Logging", ex);
         }
@@ -175,7 +204,8 @@ public sealed class EventPumpDiagnostics
         {
             Enabled = current.Enabled,
             EventPattern = current.EventPattern,
-            IncludePayload = current.IncludePayload
+            IncludePayload = current.IncludePayload,
+            Sink = current.Sink
         };
 
         change(next);

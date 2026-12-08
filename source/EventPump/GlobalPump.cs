@@ -22,6 +22,8 @@ public sealed class GlobalPumpSettings
     public int? LastPort { get; set; }
     /// <summary>Sets the file used to record accepted events before acknowledgment.</summary>
     public string JournalPath { get; set; } = "eventpump-journal.jsonl";
+    /// <summary>Sets the standalone service's LoggerLite diagnostics directory, or null for console diagnostics only.</summary>
+    public string? DiagnosticsDirectory { get; set; } = "logs";
     /// <summary>Reserves the option to enable LiveUi hosting in a future integration.</summary>
     public bool LiveUiEnabled { get; set; }
     /// <summary>Configures global endpoint advertisement and automatic local registry recovery.</summary>
@@ -61,9 +63,12 @@ public sealed class GlobalPump : IDisposable
         ArgumentNullException.ThrowIfNull(settings);
         this.settings = settings;
         diagnostics = new(settings.Logging);
-        diagnostics.Log += Console.WriteLine;
-        diagnostics.Error += error =>
-            Console.Error.WriteLine($"{error.Timestamp:O} {error.Operation}: {error.Message}");
+        if (settings.Logging.Sink is null)
+        {
+            diagnostics.Log += Console.WriteLine;
+            diagnostics.Error += error =>
+                Console.Error.WriteLine($"{error.Timestamp:O} {error.Operation}: {error.Message}");
+        }
 
         var parent = Path.GetDirectoryName(Path.GetFullPath(settings.JournalPath))!;
         Directory.CreateDirectory(parent);
@@ -95,7 +100,9 @@ public sealed class GlobalPump : IDisposable
             if (settings.Discovery.Enabled)
                 advertisements = new PumpAdvertisements(settings.Discovery, endpoints, ServerInstanceId, diagnostics);
 
-            Console.WriteLine($"{DateTimeOffset.Now:O} GlobalPump {ServerInstanceId} listening on {publishEndpoint}, {subscribeEndpoint}, {controlEndpoint}.");
+            var startup = $"GlobalPump {ServerInstanceId} listening on {publishEndpoint}, {subscribeEndpoint}, {controlEndpoint}.";
+            Console.WriteLine($"{DateTimeOffset.UtcNow:O} {startup}");
+            diagnostics.Status(startup);
 
             while (!stop.IsCancellationRequested)
             {

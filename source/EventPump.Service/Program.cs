@@ -1,6 +1,8 @@
 using EventPumpCore;
+using metalTools.LoggerLite;
 using System.Text.Json;
 
+var archiveInitialized = false;
 try
 {
     var settingsPath = args.Length > 0 ? args[0] : "eventpump.json";
@@ -14,6 +16,20 @@ try
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new GlobalPumpSettings();
     }
 
+    if (!string.IsNullOrWhiteSpace(settings.DiagnosticsDirectory))
+    {
+        try
+        {
+            LogManager.Initialize(settings.DiagnosticsDirectory, "EventPump");
+            archiveInitialized = true;
+            settings.Logging.Sink = Log.Current;
+            Console.WriteLine($"{DateTimeOffset.UtcNow:O} LoggerLite diagnostics: {LogManager.Instance.LogFolder}");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"{DateTimeOffset.UtcNow:O} LoggerLite archive unavailable; using console diagnostics: {error.Message}");
+        }
+    }
     using var pump = new GlobalPump(settings);
 
     ConsoleCancelEventHandler stopHandler = (_, e) =>
@@ -29,7 +45,7 @@ try
     }
     catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
     {
-        Console.Error.WriteLine($"Server terminated: {error}");
+        Console.Error.WriteLine($"{DateTimeOffset.UtcNow:O} Server terminated: {error}");
         Environment.ExitCode = 1;
     }
     finally
@@ -42,6 +58,11 @@ try
 }
 catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
 {
-    Console.Error.WriteLine($"Server startup failed: {error}");
+    Console.Error.WriteLine($"{DateTimeOffset.UtcNow:O} Server startup failed: {error}");
     Environment.ExitCode = 1;
+}
+
+finally
+{
+    if (archiveInitialized) LogManager.Shutdown();
 }

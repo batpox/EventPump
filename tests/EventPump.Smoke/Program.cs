@@ -1,10 +1,12 @@
 using EventPumpCore;
+using metalTools.LoggerLite;
 using System.Net;
 using System.Net.Sockets;
 using System.Collections.Concurrent;
 using NetMQ;
 using NetMQ.Sockets;
 
+VerifyDiagnostics();
 var ports = Enumerable.Range(0, 3).Select(_ => AvailablePort()).ToArray();
 while (ports.Distinct().Count() != ports.Length)
 {
@@ -155,6 +157,46 @@ finally
     File.Delete(journal);
 }
 
+static void VerifyDiagnostics()
+{
+    var sink = new RecordingLogger();
+    using var local = new LocalPump(new EventPumpLoggingOptions
+    {
+        Enabled = true,
+        EventPattern = @"^Effect\.Rain",
+        Sink = sink
+    });
+    var logs = new List<string>();
+    local.Diagnostics.Log += _ => throw new InvalidOperationException("Broken log observer");
+    local.Diagnostics.Log += logs.Add;
+    var deliveries = 0;
+    using var subscription = local.Subscribe(@".*", _ => deliveries++);
+    local.Publish("Effect.Wind.Start");
+    local.Publish("effect.rain.start", new { privateValue = 12 });
+    Require(sink.Entries.Count(e => e.Category == "EventPump.Event") == 2,
+        "The filter must apply to published and received diagnostics.");
+    Require(logs.Count == 2 && logs.All(line => !line.Contains("privateValue")),
+        "A broken observer must not block the next action, and payloads are private by default.");
+    local.Diagnostics.IncludePayload = true;
+    local.Publish("Effect.Rain.Stop", new { example = 2 });
+    Require(sink.Entries.Any(e => e.Category == "EventPump.Event" && e.Message.Contains("example")),
+        "Changing payload settings must retain the injected logger.");
+    local.Diagnostics.LoggingEnabled = false;
+    var eventCount = sink.Entries.Count(e => e.Category == "EventPump.Event");
+    local.Publish("Effect.Rain.Start");
+    Require(sink.Entries.Count(e => e.Category == "EventPump.Event") == eventCount,
+        "Disabled event logging must suppress LoggerLite event entries.");
+    local.Diagnostics.Failed("Probe", new IOException("Diagnostic error"));
+    Require(sink.Entries.Any(e => e.Category == "EventPump.Error" && e.Message.Contains("Probe")),
+        "Errors must still reach LoggerLite when event logging is disabled.");
+    sink.Throw = true;
+    local.Diagnostics.LoggingEnabled = true;
+    local.Publish("Effect.Rain.Start");
+    Require(deliveries == 5 && local.Diagnostics.Errors > 0,
+        "A failed sink must not stop event delivery.");
+    Console.WriteLine("EventPump diagnostics smoke test passed.");
+}
+
 static int AvailablePort()
 {
     using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -177,9 +219,20 @@ static string Request(string endpoint, string json)
     socket.Connect(endpoint);
     socket.SendFrame(json);
     Require(socket.TryReceiveFrameString(TimeSpan.FromSeconds(3), out var reply), "Request did not receive a reply.");
-    return reply;
+    return reply!;
 }
 
 internal sealed record SectionIds(int StrandId, int SectionId);
 
 
+internal sealed class RecordingLogger : ILoggerLite
+{
+    public List<(string Message, string? Category)> Entries { get; } = [];
+    public bool Throw { get; set; }
+    public void Log(string message) => Log(message, null);
+    public void Log(string message, string? category)
+    {
+        if (Throw) throw new IOException("Broken LoggerLite sink");
+        Entries.Add((message, category));
+    }
+}
