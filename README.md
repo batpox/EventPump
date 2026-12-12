@@ -87,3 +87,31 @@ python3 tools/verify_api_docs.py
 ```
 
 The **2026.12.07** source release packs as NuGet **2026.12.7**. The GitHub publish workflow runs on a version tag or manual dispatch and uses NuGet trusted publishing. Configure the `EventPump` publishing policy for this repository, workflow `nuget-release.yml`, and environment `nuget-release`. The job uses the repository variable `NUGET_USER` for the authorized NuGet account. Verify the package is on the feed before upgrading dependent repositories.
+
+## Timestamped Windows releases
+
+Run Publish from the repository checkout on the development PC with the .NET 10 SDK:
+
+```powershell
+.\scripts\Release.ps1 Publish
+```
+
+Publish stages a framework-dependent Windows x64 build in a temporary folder, then renames it to `yyyy-MM-dd_HHmmss_fff` under `D:\Releases\EventPump`. Transfer the complete timestamped folder to the corresponding location on the service host. Install the **.NET 10 Runtime** there. Use `-ReleaseRoot` on either machine to override `D:\Releases`.
+
+Keep the host-specific settings in the persistent service data folder described below.
+
+Copy `scripts\Release.ps1` to the host if it has no checkout. From an elevated Windows PowerShell prompt on the host, run:
+
+```powershell
+.\scripts\Release.ps1 Deploy
+```
+
+Deploy takes the newest timestamp and moves it to `Services\<timestamp>`. It preserves the existing service account, startup mode, and recovery settings. First installs use LocalService and start automatically. If the service fails its startup check, Deploy restores the previous service command and running state. The check verifies service process startup. Check the application's normal endpoint or client after deploying.
+
+For manual rollback, select the previous timestamp:
+
+```powershell
+.\scripts\Release.ps1 Deploy -Release '2026-12-11_130000_000'
+```
+
+The release contains the standalone GlobalPump executable and its example eventpump.json. Put host overrides in Services\ServiceData\eventpump.json. Relative journal and diagnostics paths resolve under Services\ServiceData\State; move any existing journal there before switching. Verify discovery and publish/subscribe from a client after deploying.
