@@ -7,6 +7,14 @@ namespace EventPumpCore;
 /// <summary>Configures the endpoints and diagnostics for one GlobalPumpClient.</summary>
 public sealed class EventPumpOptions
 {
+    /// <summary>Skip unmatched broadcasts before envelope construction when only literal routes are active.</summary>
+    public bool FilterUnmatchedBroadcasts { get; set; }
+    /// <summary>Maximum pending publications outside the in-flight batch.</summary>
+    public int PublishCapacity { get; set; } = 1024;
+    /// <summary>Maximum adjacent buffered or streaming events per exchange, from 1 through 256.</summary>
+    public int BatchSize { get; set; } = 64;
+    /// <summary>Queue and exchange budget checked before send and receive.</summary>
+    public TimeSpan PublishTimeout { get; set; } = TimeSpan.FromSeconds(5);
     /// <summary>Sets the GlobalPump endpoint used to publish events and receive acknowledgments.</summary>
     public string PublishEndpoint { get; set; } = "tcp://127.0.0.1:51250";
     /// <summary>Sets the GlobalPump endpoint used to receive broadcasts.</summary>
@@ -105,6 +113,12 @@ public sealed class EventPumpDiagnostics
     public event Action<string>? Log;
     /// <summary>Reports transport, handler, and logging failures without interrupting delivery.</summary>
     public event Action<EventPumpError>? Error;
+
+    internal void CountTypedDelivery()
+    {
+        Interlocked.Increment(ref published);
+        Interlocked.Increment(ref received);
+    }
 
     /// <summary>Increments the published counter and logs the event when logging is enabled.</summary>
     public void PublishedEvent(EventMessage message)

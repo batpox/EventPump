@@ -20,7 +20,9 @@ internal sealed class RemotePump : IDisposable
     private readonly Thread receiver;
     private readonly Thread heartbeat;
     private readonly Action<EventMessage> dispatch;
+    private readonly Func<byte[], bool>? acceptFrame;
     private readonly EventPumpDiagnostics diagnostics;
+    private readonly PublicationQueue publications;
     private readonly object publishGate = new();
     private readonly object registrationGate = new();
     private readonly Guid clientId = Guid.NewGuid();
@@ -36,8 +38,11 @@ internal sealed class RemotePump : IDisposable
     public RemotePump(
         EventPumpOptions options,
         Action<EventMessage> dispatch,
-        EventPumpDiagnostics diagnostics)
+        EventPumpDiagnostics diagnostics,
+        Func<byte[], bool>? acceptFrame)
     {
+        this.acceptFrame = acceptFrame;
+        publications = new PublicationQueue(options, () => GetEndpoints().Publish);
         serviceName = options.Discovery.ServiceName;
         if (!options.Discovery.Enabled)
             endpoints = new PumpEndpoints(options.PublishEndpoint, options.SubscribeEndpoint, options.ControlEndpoint);
@@ -114,33 +119,8 @@ internal sealed class RemotePump : IDisposable
         }
     }
 
-    /// <summary>Sends an event and waits up to five seconds for the service's acceptance acknowledgment.</summary>
-    public void Publish(EventMessage message)
-    {
-        lock (publishGate)
-        {
-            if (disposed)
-            {
-                throw new ObjectDisposedException(nameof(GlobalPumpClient));
-            }
-
-            using var socket = new RequestSocket();
-            socket.Options.Linger = TimeSpan.Zero;
-            socket.Connect(GetEndpoints().Publish);
-            socket.SendFrame(JsonSerializer.Serialize(message));
-
-            if (!socket.TryReceiveFrameString(TimeSpan.FromSeconds(5), out var reply))
-            {
-                throw new TimeoutException(
-                    "GlobalPump did not acknowledge the event; its outcome is unknown.");
-            }
-
-            if (reply != message.Id.ToString("D"))
-            {
-                throw new InvalidOperationException($"GlobalPump rejected event: {reply}");
-            }
-        }
-    }
+    internal Task Send(EventMessage message, DeliveryProfile profile, string? key) =>
+        publications.Send(message, profile, key);
 
     /// <summary>Queries the control endpoint for a snapshot of registered clients.</summary>
     public IReadOnlyList<SubscriberRegistration> GetSubscribers()
@@ -321,13 +301,14 @@ internal sealed class RemotePump : IDisposable
 
                 while (!stop.IsCancellationRequested && ReferenceEquals(current, Volatile.Read(ref endpoints)))
                 {
-                    if (!subscriber.TryReceiveFrameString(TimeSpan.FromMilliseconds(250), out var json))
+                    if (!subscriber.TryReceiveFrameBytes(TimeSpan.FromMilliseconds(250), out var json))
                     {
                         continue;
                     }
 
                     try
                     {
+                        if (acceptFrame != null && !acceptFrame(json)) continue;
                         var message = JsonSerializer.Deserialize<EventMessage>(json);
                         if (message is not null)
                         {
@@ -364,6 +345,7 @@ internal sealed class RemotePump : IDisposable
             disposed = true;
         }
 
+        publications.Dispose();
         stop.Cancel();
 
         if (Thread.CurrentThread != heartbeat)
