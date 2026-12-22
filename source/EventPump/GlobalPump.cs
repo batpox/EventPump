@@ -20,6 +20,8 @@ public sealed class GlobalPumpSettings
     public int? FirstPort { get; set; }
     /// <summary>Sets the last port of an optional inclusive pool.</summary>
     public int? LastPort { get; set; }
+    /// <summary>Accept explicitly transient broadcasts without journaling. Disabled by default.</summary>
+    public bool AllowStreaming { get; set; }
     /// <summary>Sets the file used to record accepted events before acknowledgment.</summary>
     public string JournalPath { get; set; } = "eventpump-journal.jsonl";
     /// <summary>Sets the standalone service's LoggerLite diagnostics directory, or null for console diagnostics only.</summary>
@@ -74,7 +76,7 @@ public sealed class GlobalPump : IDisposable
         Directory.CreateDirectory(parent);
 
         journal = new FileStream(settings.JournalPath, FileMode.Append, FileAccess.Write, FileShare.Read);
-        writer = new StreamWriter(journal) { AutoFlush = true };
+        writer = new StreamWriter(journal);
     }
 
     /// <summary>Binds the endpoints and processes registrations and journaled publications until stopped.</summary>
@@ -104,6 +106,8 @@ public sealed class GlobalPump : IDisposable
             Console.WriteLine($"{DateTimeOffset.UtcNow:O} {startup}");
             diagnostics.Status(startup);
 
+            var singleFrame = new string[1];
+            var messages = new EventMessage[PublicationQueue.MaxBatch];
             while (!stop.IsCancellationRequested)
             {
                 if (TryReceive(ref control, controlEndpoint, TimeSpan.Zero, out var registrationJson))
@@ -129,40 +133,63 @@ public sealed class GlobalPump : IDisposable
                     continue;
                 }
 
-                EventMessage message;
+                string[] frames;
+                bool transient;
                 try
                 {
-                    message = JsonSerializer.Deserialize<EventMessage>(json!)
-                        ?? throw new InvalidDataException("Null event.");
-                    if (message.Id == Guid.Empty || string.IsNullOrWhiteSpace(message.Name))
+                    transient = json!.StartsWith(PublicationQueue.StreamingPrefix, StringComparison.Ordinal);
+                    if (transient && !settings.AllowStreaming)
+                        throw new InvalidDataException("Transient broadcasts are disabled.");
+                    bool grouped = transient || json.StartsWith(PublicationQueue.BufferedPrefix, StringComparison.Ordinal);
+                    if (!grouped) singleFrame[0] = json;
+                    frames = grouped
+                        ? json[PublicationQueue.BufferedPrefix.Length..].Split('\n', PublicationQueue.MaxBatch + 1)
+                        : singleFrame;
+                    if (frames.Length > PublicationQueue.MaxBatch)
+                        throw new InvalidDataException("Batch exceeds the message limit.");
+
+                    for (int i = 0; i < frames.Length; i++)
                     {
-                        throw new InvalidDataException("Invalid event.");
+                        var message = JsonSerializer.Deserialize<EventMessage>(frames[i])
+                            ?? throw new InvalidDataException("Null event.");
+                        if (message.Id == Guid.Empty || string.IsNullOrWhiteSpace(message.Name))
+                            throw new InvalidDataException("Invalid event.");
+                        messages[i] = message;
                     }
                 }
                 catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
                 {
+                    Array.Clear(messages);
                     diagnostics.Failed("PublishValidation", ex);
                     SendReply(ref intake, publishEndpoint, "ERROR: " + ex.Message);
                     continue;
                 }
 
-                // Journal failures are critical: never acknowledge data we failed to persist.
-                writer.WriteLine(json);
-                journal.Flush(flushToDisk: true);
-                SendReply(ref intake, publishEndpoint, message.Id.ToString("D"));
-                diagnostics.PublishedEvent(message);
-                try
+                // Validate the entire group before writing. One flush precedes one acceptance reply.
+                if (!transient)
                 {
-                    outbound.SendFrame(json!);
+                    foreach (var frame in frames) writer.WriteLine(frame);
+                    writer.Flush();
+                    journal.Flush(flushToDisk: true);
                 }
-                catch (NetMQException ex) when (ExceptionPolicy.IsRecoverable(ex))
+                SendReply(ref intake, publishEndpoint, messages[0].Id.ToString("D"));
+                for (int i = 0; i < frames.Length; i++)
                 {
-                    // Acceptance was already acknowledged; do not attempt a second REP reply.
-                    diagnostics.Failed("Broadcast", ex);
-                    outbound.Dispose();
-                    outbound = null;
-                    outbound = OpenPublisher(subscribeEndpoint);
+                    diagnostics.PublishedEvent(messages[i]);
+                    messages[i] = null!;
+                    try
+                    {
+                        outbound.SendFrame(frames[i]);
+                    }
+                    catch (NetMQException ex) when (ExceptionPolicy.IsRecoverable(ex))
+                    {
+                        diagnostics.Failed("Broadcast", ex);
+                        outbound.Dispose();
+                        outbound = null;
+                        outbound = OpenPublisher(subscribeEndpoint);
+                    }
                 }
+                singleFrame[0] = null!;
             }
         }
         catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
@@ -200,7 +227,15 @@ public sealed class GlobalPump : IDisposable
         if (!settings.UsePortPool)
         {
             boundEndpoint = configuredEndpoint;
-            return open(boundEndpoint);
+            // NetMQ releases a closed listener asynchronously during a same-port restart.
+            for (int attempt = 0; ; attempt++)
+            {
+                try { return open(boundEndpoint); }
+                catch (AddressAlreadyInUseException) when (attempt < 20)
+                {
+                    if (stop.Token.WaitHandle.WaitOne(50)) throw;
+                }
+            }
         }
 
         string endpoint = configuredEndpoint.StartsWith("tcp://*:", StringComparison.Ordinal)

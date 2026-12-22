@@ -47,7 +47,7 @@ For the optional [LiveUi integration](integrations/EventPump.LiveUi), check out 
 
 ## Delivery model and limits
 
-Local handlers execute synchronously on the publishing thread. A client subscribed through `GlobalPumpClient`, even in the publishing process, receives the event only after a round trip through `GlobalPump`. Global events are journaled before acknowledgment, but broadcasts are best effort: startup, disconnects, and slow consumers may lose messages. The journal has no replay or retention policy. Timed-out publishes have an unknown outcome and retries can duplicate events. There is no authentication or automatic failover. Registrations are observational; they do not guarantee broadcast delivery. Avoid critical control events until these are addressed.
+Local handlers execute synchronously on the publishing thread. A client subscribed through `GlobalPumpClient`, even in the publishing process, receives the event only after a round trip through `GlobalPump`. Durable and Buffered events are journaled before acknowledgment. Optional Streaming events bypass the journal, but broadcasts are best effort: startup, disconnects, and slow consumers may lose messages. The journal has no replay or retention policy. Timed-out publishes have an unknown outcome and retries can duplicate events. There is no authentication or automatic failover. Registrations are observational; they do not guarantee broadcast delivery. Avoid critical control events until these are addressed.
 
 Diagnostics expose published/received/error counts, configurable logging and `Log`/`Error` events. An application can provide a caller-owned `ILoggerLite` in `EventPumpLoggingOptions.Sink`. The standalone service archives timestamped LoggerLite diagnostics under `logs/` by default. Set `DiagnosticsDirectory` in `eventpump.json` to change the path, or set it to `null` for console-only diagnostics. Event payload logging is off unless `IncludePayload` is enabled. LoggerLite diagnostics and the acknowledgment journal have independent lifecycles and delivery guarantees. `LiveUiEnabled` on service settings is reserved for future integration.
 
@@ -115,3 +115,7 @@ For manual rollback, select the previous timestamp:
 ```
 
 The release contains the standalone GlobalPump executable and its example eventpump.json. Put host overrides in Services\ServiceData\eventpump.json. Relative journal and diagnostics paths resolve under Services\ServiceData\State; move any existing journal there before switching. Verify discovery and publish/subscribe from a client after deploying.
+
+## Performance
+
+See [performance guidance and benchmarks](docs/Performance.md) for configuration, limits and regression checks.

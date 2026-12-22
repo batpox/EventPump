@@ -7,6 +7,7 @@ using NetMQ;
 using NetMQ.Sockets;
 
 VerifyDiagnostics();
+PerformanceChecks.Local();
 var ports = Enumerable.Range(0, 3).Select(_ => AvailablePort()).ToArray();
 while (ports.Distinct().Count() != ports.Length)
 {
@@ -30,6 +31,7 @@ try
 {
     var options = new EventPumpOptions
     {
+        FilterUnmatchedBroadcasts = true,
         Discovery = new() { Enabled = false },
         PublishEndpoint = settings.PublishEndpoint,
         SubscribeEndpoint = settings.SubscribeEndpoint,
@@ -136,6 +138,8 @@ try
             entry => entry.Patterns.Length == 0),
         TimeSpan.FromSeconds(5)), "Subscription disposal was not reported.");
 
+    await PerformanceChecks.Profiles(client, settings);
+    PerformanceChecks.Backpressure(options);
     client.Dispose();
     Require(SpinWait.SpinUntil(
         () => service.Subscribers.ClientCount == 0,

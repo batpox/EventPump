@@ -4,7 +4,7 @@ EventPump uses the following third-party package:
 
 ## NetMQ
 
-- Package: NetMQ 4.0.4.3
+- Package: NetMQ 4.0.4.4
 - Project: https://github.com/zeromq/netmq
 - License: GNU Lesser General Public License, version 3 (LGPL-3.0), with the special linking exception granted by its copyright holders
 - License text and exception: https://github.com/zeromq/netmq/blob/master/COPYING.LESSER
