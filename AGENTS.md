@@ -22,3 +22,9 @@ For each new hot path, document object ownership, recurring allocations, capacit
 Add allocation regression tests after warmup and separately benchmark time, memory, collections and tail latency. Include concurrent producers, subscription changes, overload, cancellation, sink or network failure, recovery and shutdown where applicable. Record runtime, OS, CPU, configuration and workload. Run long soaks on representative hardware before claiming sustained throughput. External code can still allocate and trigger process-wide GC.
 
 Use the standalone .NET 10 BenchmarkDotNet project described in [performance guidance](docs/Performance.md). Keep benchmark dependencies outside shipping libraries. Run the relevant tests in Release and report measured results separately from estimates.
+
+## IntelliSense for public APIs
+
+Give each public and protected type and member a concise XML summary. Use `<inheritdoc/>` for an unchanged inherited contract. In fluent chains, explain what the call changes, when it takes effect and any ordering constraints. Mention units, defaults, side effects, ownership, exceptions and return values when they matter to a caller. Avoid restating the signature, file headers and revision histories.
+
+Build libraries with XML documentation enabled. Check the XML beside each shipped DLL in every target framework and verify representative tooltips from a consuming project. Fix missing documentation at its source rather than suppressing CS1591.
