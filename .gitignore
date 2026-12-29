@@ -4,3 +4,14 @@
 *.user
 *.suo
 *.jsonl
+
+# Local diagnostics, configuration and secrets
+**/logs/
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.local.json

@@ -8,6 +8,12 @@ An event carries a name and optional JSON payload. For example, `NewSection` may
 
 Read the [EventPump-2026 architecture and migration document](docs/EventPump-2026.md) ([Word version](docs/EventPump-2026.docx)), the [website](docs/index.html), [architecture and usage guide](docs/guide.html), and [Python service examples](examples/python/README.md). The 2026 document includes a comparison and API migration map for the [May 2013 specification](docs/EventPump.docx), which is retained as a historical reference. GitHub Pages can serve the website from `main` / `docs`.
 
+## License, support and safe deployment
+
+EventPump is provided under the **Apache License 2.0**, as-is, without warranty or guaranteed support. No service-level agreement or commitment to maintenance, updates, or technical support is implied. See the [license](https://github.com/batpox/EventPump/blob/main/LICENSE.txt), including Sections 7 and 8, and [copyright notice](https://github.com/batpox/EventPump/blob/main/NOTICE.txt).
+
+**For industrial applications:** EventPump is not designed or certified for safety-critical control, interlocks, or emergency shutdown. Users are responsible for validating suitability in their own environments. GlobalPump has no built-in authentication or authorization: keep its endpoints and discovery registry on trusted, access-controlled networks; never expose them directly to the public internet. See the [security and support policy](https://github.com/batpox/EventPump/blob/main/SECURITY.md) for reporting and deployment guidance.
+
 ## Build
 
 ```sh

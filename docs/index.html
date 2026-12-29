@@ -50,6 +50,7 @@ caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
     <h2 style="margin-top:0">Prototype status</h2>
     <p>GlobalPump now tracks reported subscriptions and client heartbeats, which publishers can query; its status and subscriber list can be watched through the optional <a href="guide.html#registration">LiveUi integration</a>. Broadcasts remain best effort, and the journal does not replay missed events. See the <a href="guide.html#limits">delivery limits</a> before using EventPump for critical control events.</p>
   </section>
+  <p><strong>Safety and support:</strong> Provided as-is under <a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">Apache 2.0</a>, without guaranteed support or warranty. Not designed or certified for safety-critical control. Keep unauthenticated GlobalPump endpoints on trusted, access-controlled networks. See the <a href="https://github.com/batpox/EventPump/blob/main/SECURITY.md">security and support policy</a>.</p>
 </main>
 <footer>EventPump · <a href="https://github.com/batpox/EventPump">Source</a> · <a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">Apache License 2.0</a></footer>
 <p><a href="https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md">Automatic global discovery: startup, recovery, configuration and deployment</a></p>
