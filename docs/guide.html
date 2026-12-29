@@ -22,7 +22,7 @@ using var registration = local.Subscribe(
     message => Console.WriteLine(message.PayloadJson));
 
 local.Publish("State.Transition", new { Previous = "Ready", Next = "Casting" });</code></pre>
-    <p>Payloads are serialized as JSON in both contexts. Dispose the subscription to unregister it; dispose the pump when its context ends. Handler exceptions are reported through Diagnostics.Error without stopping later subscribers.</p>
+    <p>JSON-envelope payloads are serialized in both contexts; current LocalPump also supports independent typed topics without JSON. Dispose the subscription to unregister it; dispose the pump when its context ends. Handler exceptions are reported through Diagnostics.Error without stopping later subscribers.</p>
   </section>
   <section id="global">
     <h2>GlobalPump: inter-process</h2>
@@ -85,10 +85,11 @@ python examples/python/publish.py Caster.NewSection '{"StrandId":2,"SectionId":4
       <li>Global broadcasts are best effort: startup, disconnections and slow consumers may lose events.</li>
       <li>The service journal has no replay, recovery, rotation or retention policy.</li>
       <li>A timed-out publish has an unknown outcome; retrying may create duplicates. There is no deduplication or total service ordering.</li>
-      <li>There is no authentication, service discovery or failover. The default endpoints bind to loopback.</li>
+      <li>There is no authentication or automatic failover. Automatic service discovery is available; the default endpoints bind to loopback.</li>
     </ul>
     <p>Local dispatch is synchronous; global dispatch runs on each client's receiver thread. Avoid blocking handlers, and do not rely on this prototype as a durable queue for critical caster control events.</p>
   </section>
+  <p><strong>Safety and support:</strong> Provided as-is under <a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">Apache 2.0</a>, without guaranteed support or warranty. Not designed or certified for safety-critical control. Keep unauthenticated GlobalPump endpoints on trusted, access-controlled networks. See the <a href="https://github.com/batpox/EventPump/blob/main/SECURITY.md">security and support policy</a>.</p>
 </main>
 <footer><a href="./">← EventPump overview</a> · <a href="https://github.com/batpox/EventPump">Repository</a></footer>
 <p><a href="https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md">Automatic global discovery: startup, recovery, configuration and deployment</a></p>

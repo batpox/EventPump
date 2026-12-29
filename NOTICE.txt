@@ -1,0 +1,8 @@
+EventPump
+Original author and maintainer: Daniel T. Houck.
+
+Copyright (c) 2026 Daniel T. Houck, for the EventPump contributions in which he holds copyright.
+Other contributions and third-party components retain their respective copyright notices and licenses.
+
+Licensed under the Apache License, Version 2.0; see LICENSE.txt.
+Third-party notices: THIRD-PARTY-NOTICES.md.

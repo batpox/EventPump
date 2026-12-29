@@ -3,56 +3,130 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="EventPump routes named events within a .NET process or between processes through a GlobalPump service.">
-<title>EventPump — local and global events</title>
-<link rel="stylesheet" href="style.css">
+<meta name="description" content="EventPump is an open-source .NET library for local and cross-process publish/subscribe messaging.">
+<meta name="theme-color" content="#101c2c">
+<title>EventPump — Event messaging for .NET</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1420;--panel:#142236;--text:#e9f0f8;--muted:#b0c2d5;--line:#31465d;--accent:#64ddcb}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.65 system-ui,Segoe UI,sans-serif}a{color:var(--accent)}a:hover{text-decoration-thickness:2px}header{border-bottom:1px solid var(--line);padding:1rem max(1.25rem,calc((100vw - 1100px)/2));display:flex;justify-content:space-between;gap:1rem;align-items:center}header a{text-decoration:none}nav{display:flex;flex-wrap:wrap;gap:1.3rem}main{max-width:1100px;margin:auto;padding:3rem 1.25rem 5rem}.eyebrow{color:var(--accent);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:.8rem}h1{font-size:clamp(2.4rem,6vw,4.7rem);line-height:1.08;letter-spacing:-.045em;margin:.5rem 0 1.2rem}h2{font-size:clamp(1.6rem,3vw,2.1rem);line-height:1.2;margin:2.8rem 0 1rem}h3{margin:.2rem 0}.lead{font-size:1.25rem;color:var(--muted);max-width:760px}.actions{display:flex;gap:1rem;flex-wrap:wrap;margin:2rem 0}.button{display:inline-block;padding:.75rem 1.1rem;border:1px solid var(--accent);border-radius:8px;text-decoration:none;font-weight:700}.button.primary{background:var(--accent);color:#07151b}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.card{background:var(--panel);border:1px solid var(--line);padding:1.4rem;border-radius:12px}.card p{color:var(--muted);margin-bottom:0}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}pre{background:#08111d;color:#d7f9ed;border:1px solid var(--line);padding:1rem;overflow:auto;border-radius:8px;line-height:1.5}p,li{max-width:78ch}section{scroll-margin-top:2rem}.flow{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin:1.5rem 0}.flow span{border:1px solid var(--line);border-radius:8px;padding:.65rem 1rem;background:var(--panel)}.flow b{color:var(--accent)}footer{border-top:1px solid var(--line);padding:1.5rem max(1.25rem,calc((100vw - 1100px)/2));color:var(--muted)}@media(max-width:680px){header{align-items:flex-start;flex-direction:column}.grid{grid-template-columns:1fr}main{padding-top:2rem}}
+/* Public landing page; the existing technical guide retains its original layout. */
+.landing{--bg:#101b2b;--panel:#18273b;--line:#30445b;--accent:#6ce3c8;background:var(--bg);color:var(--text)}
+.landing a:focus-visible{outline:3px solid #ffc97a;outline-offset:5px;border-radius:3px}
+.site-header{max-width:1360px;margin:auto;padding:22px clamp(22px,5vw,78px);border-bottom-color:#26384b}
+.wordmark{display:flex;align-items:center;font-size:1.45rem;font-weight:800;letter-spacing:-.05em;color:#f0f7fa;white-space:nowrap}
+.brand-period{color:var(--accent)}.brand-mark{width:28px;height:28px;display:inline-flex;gap:3px;align-items:center;margin-right:11px;transform:rotate(-18deg)}
+.brand-mark i{width:5px;background:var(--accent);border-radius:2px;height:12px}.brand-mark i:nth-child(2){height:23px}.brand-mark i:nth-child(3){height:16px}
+.site-header nav a{color:#c7d3e0;font-size:.91rem;font-weight:600}.site-header nav a:hover{color:var(--accent)}
+.landing-main{max-width:1360px;padding:0 clamp(22px,5vw,78px) 56px}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.82fr);gap:clamp(24px,5vw,76px);align-items:center;padding:clamp(56px,8vw,106px) 0 64px}
+.hero h1{font-size:clamp(2.65rem,5.1vw,4.8rem);line-height:1.06;margin:12px 0 24px;letter-spacing:-.06em}.hero h1 span{color:var(--accent)}
+.hero .eyebrow{font-size:.8rem;letter-spacing:.1em;margin:0}.hero .lead{font-size:clamp(1.05rem,1.5vw,1.25rem);line-height:1.65;max-width:62ch;margin:0}
+.hero .actions{gap:12px;margin:27px 0 17px}.hero .button{font-size:.92rem;border-radius:5px;padding:12px 16px;border-color:#55728a;color:#e5f3f2}.hero .button.primary{background:var(--accent);border-color:var(--accent);color:#10242b}.hero .button:hover{filter:brightness(1.1)}.hero-meta{color:#91a7bb;font-size:.85rem;margin:0}
+.overview-diagram{border:1px solid #324a61;border-radius:15px;padding:24px clamp(12px,2.2vw,28px) 32px;background:radial-gradient(ellipse at 50% 35%,#203e4e,#15263a 65%);box-shadow:0 24px 60px #050c1460}
+.diagram-label{font-size:.68rem;font-weight:750;letter-spacing:.16em;color:#9db7c8;margin-bottom:21px}
+.node{display:flex;gap:10px;align-items:center;border:1px solid #425970;background:#17283a;padding:12px 14px;border-radius:7px;line-height:1.35;min-width:0}.node strong,.node small{display:block}.node strong{font-size:.94rem}.node small{font-size:.73rem;color:#a5b8c8;margin-top:3px}.publisher,.pump{max-width:240px;margin:0 auto}.node-dot{flex:0 0 8px;width:8px;height:8px;background:#92b5c9;border-radius:50%}.pump{background:#163b3e;border-color:#58c9b0}.pump strong{color:#82f3d4}.pump-icon{font-size:1.45rem;color:var(--accent);line-height:1}.vertical-line{height:38px;width:1px;margin:auto;background:#76c5ba;position:relative}.vertical-line span{position:absolute;white-space:nowrap;left:10px;top:8px;color:#afc5d0;font-size:.7rem}
+.branch-lines{width:50%;height:34px;border:1px solid #5b9098;border-top:0;border-bottom:0;margin:0 auto;position:relative}.branch-lines:before{content:"";position:absolute;top:18px;left:0;right:0;border-top:1px solid #5b9098}.branch-lines:after{content:"";position:absolute;height:18px;top:0;left:50%;border-left:1px solid #5b9098}
+.subscriber-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.subscriber{padding:10px;justify-content:center}.subscriber .node-dot{background:var(--accent)}
+.section-block{padding:40px 0;border-top:1px solid #2b4156}.section-heading{display:flex;justify-content:space-between;align-items:baseline;gap:25px;margin-bottom:22px}.landing h2{font-size:clamp(1.7rem,3vw,2.4rem);letter-spacing:-.035em;line-height:1.15;margin:0 0 .7rem}.section-heading p,.landing .context p,.details-grid p,.start-grid p,.usage-note p{color:var(--muted);margin:0;line-height:1.62}
+.context-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.context{border:1px solid #344c62;border-radius:10px;padding:clamp(18px,2.6vw,30px);background:#16263a;display:flex;flex-direction:column}.context-label{color:#78cfc0;font-size:.72rem;font-weight:750;letter-spacing:.1em}.context h3{font-size:1.5rem;margin:7px 0 10px}.context p{flex:1}
+.mini-route{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:22px 0 0;font-size:.78rem}.mini-route span,.mini-route strong{padding:5px 8px;border:1px solid #3a5268;border-radius:4px}.mini-route strong{background:#24463f;border-color:#517c73;color:#9bf4d8}.mini-route b{font-size:.88rem;color:#7ebeb0}
+.details-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:30px 0 3px}.details-grid h3{font-size:1.03rem;margin:0 0 5px}.details-grid p{font-size:.91rem}
+.start-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr);gap:40px;align-items:start}.start-grid p{margin-bottom:16px}.text-link{display:block;color:var(--accent);font-weight:650;font-size:.92rem;margin:10px 0;text-decoration-thickness:1px;text-underline-offset:3px}
+.code-panel{border:1px solid #32475a;border-radius:10px;overflow:hidden;background:#0a1422}.code-title{background:#1b2b3e;color:#b5c7d8;padding:10px 15px;font-size:.75rem;font-weight:650}.code-panel pre{margin:0;padding:17px 15px;border:0;border-radius:0;font-size:clamp(.76rem,1.15vw,.93rem);color:#dce7ed;line-height:1.6;background:#0a1422}.syntax-key{color:#8dc8ff}.syntax-string{color:#a7e4ac}
+.usage-note{border:1px solid #3b4f5f;border-left:3px solid #dbb577;border-radius:8px;background:#172536;padding:22px 24px;margin-top:6px}.usage-note h2{font-size:1.15rem;letter-spacing:0}.usage-note p{font-size:.91rem;max-width:none}.note-links{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:.88rem}
+.site-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1360px;margin:auto;padding:22px clamp(22px,5vw,78px);font-size:.82rem}.site-footer strong{color:#e9f0f8;margin-right:12px}.site-footer nav{gap:15px}.site-footer span{white-space:normal}
+@media(max-width:850px){.hero{grid-template-columns:1fr;padding:48px 0 40px;gap:28px}.overview-diagram{max-width:560px;width:100%}.section-heading{display:block}.start-grid{grid-template-columns:1fr;gap:20px}.details-grid{gap:15px}.site-header{align-items:flex-start;flex-direction:column;gap:10px}.site-footer{align-items:flex-start;flex-direction:column}}
+@media(max-width:580px){.landing-main{padding-bottom:32px}.context-grid,.details-grid{grid-template-columns:1fr}.hero h1{font-size:clamp(2.4rem,10.4vw,3.3rem)}.hero{padding-top:36px}.site-header nav{gap:14px}.site-header nav a{font-size:.85rem}.hero .actions{flex-direction:column;align-items:flex-start}.section-block{padding:28px 0}.overview-diagram{padding:18px 12px 23px}.subscriber .node-dot{display:none}.subscriber .node strong{font-size:.84rem}.mini-route{gap:5px}.usage-note{padding:16px}.site-footer{gap:10px}}
+
+</style>
 </head>
-<body>
-<header>
-  <a href="./"><strong>EventPump</strong></a>
+<body class="landing">
+<header class="site-header">
+  <a class="wordmark" href="./" aria-label="EventPump home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>EventPump<span class="brand-period">.</span></a>
   <nav aria-label="Main navigation">
-    <a href="#architecture">Architecture</a>
-    <a href="guide.html">Documentation</a>
-    <a href="https://github.com/batpox/EventPump">GitHub</a>
+    <a href="#how-it-works">How it works</a>
+    <a href="#get-started">Get started</a>
+    <a href="https://github.com/batpox/EventPump">GitHub ↗</a>
+    <a href="https://www.nuget.org/packages/EventPump">NuGet ↗</a>
   </nav>
 </header>
-<main>
-  <p class="eyebrow">.NET 10 · NetMQ · open source</p>
-  <h1>One event API.<br>Two distinct contexts.</h1>
-  <p class="lead">Use a LocalPump for events inside your process. Connect a GlobalPumpClient to a separate GlobalPump service when other processes need the event. Each pump has its own subscribers.</p>
-  <div class="actions">
-    <a class="button primary" href="guide.html">Read the guide</a>
-    <a class="button" href="https://github.com/batpox/EventPump/tree/main/examples">Run the samples</a>
-  </div>
-  <section id="architecture">
-    <h2>Choose the route explicitly</h2>
-    <div class="grid">
-      <article class="card"><h3>LocalPump</h3><p>Lives within an application. Handlers run synchronously on the publishing thread. Useful for state transitions and coordination between components.</p></article>
-      <article class="card"><h3>GlobalPump</h3><p>Runs as a separate routing process. Each GlobalPumpClient connects to one service. All global subscribers, even in the publisher's process, receive its broadcast after a round trip.</p></article>
+<main class="landing-main">
+  <section class="hero" aria-labelledby="intro">
+    <div class="hero-copy">
+      <p class="eyebrow">Open-source messaging for .NET</p>
+      <h1 id="intro">Connect your components.<br><span>Publish an event.</span></h1>
+      <p class="lead">EventPump is a lightweight publish/subscribe library for connecting application components and independent processes. Publishers announce what happened; subscribers decide what to do with it.</p>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/batpox/EventPump">View source on GitHub <span aria-hidden="true">↗</span></a>
+        <a class="button" href="https://www.nuget.org/packages/EventPump">Get the NuGet package <span aria-hidden="true">↗</span></a>
+      </div>
+      <p class="hero-meta">.NET 10 &nbsp;·&nbsp; C# &nbsp;·&nbsp; Apache License 2.0</p>
+    </div>
+    <div class="overview-diagram" aria-label="A publisher sends a named event through an event pump to subscribers">
+      <div class="diagram-label">PUBLISH / SUBSCRIBE</div>
+      <div class="node publisher"><span class="node-dot"></span><div><strong>Publisher</strong><small>Announce an event</small></div></div>
+      <div class="vertical-line"><span>Named event</span></div>
+      <div class="node pump"><span class="pump-icon" aria-hidden="true">↯</span><div><strong>EventPump</strong><small>Route to subscribers</small></div></div>
+      <div class="branch-lines" aria-hidden="true"></div>
+      <div class="subscriber-grid">
+        <div class="node subscriber"><span class="node-dot"></span><div><strong>Subscriber A</strong><small>Respond</small></div></div>
+        <div class="node subscriber"><span class="node-dot"></span><div><strong>Subscriber B</strong><small>Respond</small></div></div>
+      </div>
     </div>
   </section>
-  <section>
-    <h2>Publish identifiers; look up details</h2>
-    <p>A caster can publish a new section with its strand and section IDs. The subscriber can then retrieve the complete section from its own source of truth.</p>
-    <pre><code>using var caster = new GlobalPumpClient(options);
-using var registration = caster.Subscribe(
-    @"^Caster\.NewSection$",
-    message =>
-    {
-        var ids = message.GetPayload&lt;NewSectionIds&gt;();
-        Console.WriteLine($"Look up section {ids?.SectionId}");
-    });
 
-caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
-    <p>Create another GlobalPumpClient for a different service, or a LocalPump for private process events. Both expose Publish, Subscribe and Diagnostics. <a href="guide.html#examples">See runnable examples.</a></p>
+  <section id="how-it-works" class="section-block">
+    <div class="section-heading">
+      <h2>Two contexts. One familiar API.</h2>
+      <p>Choose where the event should travel. Each pump owns its own subscriptions.</p>
+    </div>
+    <div class="context-grid">
+      <article class="context">
+        <span class="context-label">IN-PROCESS</span><h3>LocalPump</h3>
+        <p>Connect components inside a single application. Synchronous handlers run on the publishing thread; typed topics support high-frequency, allocation-conscious delivery without JSON serialization.</p>
+        <div class="mini-route" aria-label="Component to LocalPump to component"><span>Component</span><b>→</b><strong>LocalPump</strong><b>→</b><span>Component</span></div>
+      </article>
+      <article class="context">
+        <span class="context-label">CROSS-PROCESS</span><h3>GlobalPump</h3>
+        <p>Connect separate programs through a standalone routing service using NetMQ. Clients publish named events with optional JSON payloads and subscribe to the events they need.</p>
+        <div class="mini-route" aria-label="Client to GlobalPump service to client"><span>Client</span><b>→</b><strong>GlobalPump</strong><b>→</b><span>Client</span></div>
+      </article>
+    </div>
+    <div class="details-grid">
+      <div><h3>Loose coupling</h3><p>Publish state changes, production events, notifications and data identifiers without knowing every consumer.</p></div>
+      <div><h3>Operational insight</h3><p>Monitor event counters, errors, subscriber registrations and client heartbeats. Global clients can restore subscriptions after a server restart.</p></div>
+      <div><h3>Delivery choices</h3><p>Current source supports durable, buffered and optional streaming publication profiles. Acknowledgment and subscriber delivery are distinct.</p></div>
+    </div>
   </section>
-  <section class="card">
-    <h2 style="margin-top:0">Prototype status</h2>
-    <p>GlobalPump now tracks reported subscriptions and client heartbeats, which publishers can query; its status and subscriber list can be watched through the optional <a href="guide.html#registration">LiveUi integration</a>. Broadcasts remain best effort, and the journal does not replay missed events. See the <a href="guide.html#limits">delivery limits</a> before using EventPump for critical control events.</p>
+
+  <section id="get-started" class="section-block start-grid">
+    <div>
+      <h2>Get started</h2>
+      <p>Install the available package in a .NET project, or build the current source from GitHub. The package and repository may be at different versions; check the package listing and documentation before upgrading.</p>
+      <a href="https://www.nuget.org/packages/EventPump" class="text-link">NuGet package and installation instructions ↗</a>
+      <a href="https://github.com/batpox/EventPump/blob/main/README.md" class="text-link">Build instructions and examples ↗</a>
+      <a href="https://github.com/batpox/EventPump/blob/main/docs/EventPump-2026.md" class="text-link">Architecture and legacy migration guide ↗</a>
+    </div>
+    <div class="code-panel">
+      <div class="code-title">.NET CLI</div>
+      <pre><code>dotnet add package EventPump</code></pre>
+      <div class="code-title">Local publication · current source API</div>
+      <pre><code><span class="syntax-key">using</span> EventPumpCore;
+
+<span class="syntax-key">using var</span> pump = <span class="syntax-key">new</span> LocalPump();
+<span class="syntax-key">using var</span> sub = pump.SubscribeExact(
+    <span class="syntax-string">"Order.Ready"</span>, message =&gt;
+    Console.WriteLine(message.Name));
+
+pump.Publish(<span class="syntax-string">"Order.Ready"</span>);</code></pre>
+    </div>
   </section>
+
+  <aside class="usage-note" aria-labelledby="usage-title">
+    <h2 id="usage-title">Use responsibly</h2>
+    <p>EventPump is provided under Apache 2.0, as-is, without warranty or guaranteed support. It is not designed or certified for safety-critical control. GlobalPump has no built-in authentication; keep endpoints on trusted, access-controlled networks. Global broadcasts are best effort and the journal does not replay missed deliveries.</p>
+    <div class="note-links"><a href="https://github.com/batpox/EventPump/blob/main/SECURITY.md">Security and support policy ↗</a><a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">License ↗</a></div>
+  </aside>
 </main>
-<footer>EventPump · <a href="https://github.com/batpox/EventPump">Source</a> · <a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">Apache License 2.0</a></footer>
-<p><a href="https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md">Automatic global discovery: startup, recovery, configuration and deployment</a></p>
+<footer class="site-footer"><div><strong>EventPump</strong><span>Open-source project by Daniel T. Houck</span></div><nav aria-label="Resource links"><a href="https://github.com/batpox/EventPump">GitHub</a><a href="https://www.nuget.org/packages/EventPump">NuGet</a><a href="https://github.com/batpox/EventPump/blob/main/NOTICE.txt">Copyright notice</a></nav></footer>
 </body>
 </html>
-
