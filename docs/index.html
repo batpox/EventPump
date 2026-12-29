@@ -3,57 +3,99 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="EventPump routes named events within a .NET process or between processes through a GlobalPump service.">
-<title>EventPump — local and global events</title>
+<meta name="description" content="EventPump is an open-source .NET library for local and cross-process publish/subscribe messaging.">
+<meta name="theme-color" content="#101c2c">
+<title>EventPump — Event messaging for .NET</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<header>
-  <a href="./"><strong>EventPump</strong></a>
+<body class="landing">
+<header class="site-header">
+  <a class="wordmark" href="./" aria-label="EventPump home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>EventPump<span class="brand-period">.</span></a>
   <nav aria-label="Main navigation">
-    <a href="#architecture">Architecture</a>
-    <a href="guide.html">Documentation</a>
-    <a href="https://github.com/batpox/EventPump">GitHub</a>
+    <a href="#how-it-works">How it works</a>
+    <a href="#get-started">Get started</a>
+    <a href="https://github.com/batpox/EventPump">GitHub ↗</a>
+    <a href="https://www.nuget.org/packages/EventPump">NuGet ↗</a>
   </nav>
 </header>
-<main>
-  <p class="eyebrow">.NET 10 · NetMQ · open source</p>
-  <h1>One event API.<br>Two distinct contexts.</h1>
-  <p class="lead">Use a LocalPump for events inside your process. Connect a GlobalPumpClient to a separate GlobalPump service when other processes need the event. Each pump has its own subscribers.</p>
-  <div class="actions">
-    <a class="button primary" href="guide.html">Read the guide</a>
-    <a class="button" href="https://github.com/batpox/EventPump/tree/main/examples">Run the samples</a>
-  </div>
-  <section id="architecture">
-    <h2>Choose the route explicitly</h2>
-    <div class="grid">
-      <article class="card"><h3>LocalPump</h3><p>Lives within an application. Handlers run synchronously on the publishing thread. Useful for state transitions and coordination between components.</p></article>
-      <article class="card"><h3>GlobalPump</h3><p>Runs as a separate routing process. Each GlobalPumpClient connects to one service. All global subscribers, even in the publisher's process, receive its broadcast after a round trip.</p></article>
+<main class="landing-main">
+  <section class="hero" aria-labelledby="intro">
+    <div class="hero-copy">
+      <p class="eyebrow">Open-source messaging for .NET</p>
+      <h1 id="intro">Connect your components.<br><span>Publish an event.</span></h1>
+      <p class="lead">EventPump is a lightweight publish/subscribe library for connecting application components and independent processes. Publishers announce what happened; subscribers decide what to do with it.</p>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/batpox/EventPump">View source on GitHub <span aria-hidden="true">↗</span></a>
+        <a class="button" href="https://www.nuget.org/packages/EventPump">Get the NuGet package <span aria-hidden="true">↗</span></a>
+      </div>
+      <p class="hero-meta">.NET 10 &nbsp;·&nbsp; C# &nbsp;·&nbsp; Apache License 2.0</p>
+    </div>
+    <div class="overview-diagram" aria-label="A publisher sends a named event through an event pump to subscribers">
+      <div class="diagram-label">PUBLISH / SUBSCRIBE</div>
+      <div class="node publisher"><span class="node-dot"></span><div><strong>Publisher</strong><small>Announce an event</small></div></div>
+      <div class="vertical-line"><span>Named event</span></div>
+      <div class="node pump"><span class="pump-icon" aria-hidden="true">↯</span><div><strong>EventPump</strong><small>Route to subscribers</small></div></div>
+      <div class="branch-lines" aria-hidden="true"></div>
+      <div class="subscriber-grid">
+        <div class="node subscriber"><span class="node-dot"></span><div><strong>Subscriber A</strong><small>Respond</small></div></div>
+        <div class="node subscriber"><span class="node-dot"></span><div><strong>Subscriber B</strong><small>Respond</small></div></div>
+      </div>
     </div>
   </section>
-  <section>
-    <h2>Publish identifiers; look up details</h2>
-    <p>A caster can publish a new section with its strand and section IDs. The subscriber can then retrieve the complete section from its own source of truth.</p>
-    <pre><code>using var caster = new GlobalPumpClient(options);
-using var registration = caster.Subscribe(
-    @"^Caster\.NewSection$",
-    message =>
-    {
-        var ids = message.GetPayload&lt;NewSectionIds&gt;();
-        Console.WriteLine($"Look up section {ids?.SectionId}");
-    });
 
-caster.Publish("Caster.NewSection", new NewSectionIds(2, 417));</code></pre>
-    <p>Create another GlobalPumpClient for a different service, or a LocalPump for private process events. Both expose Publish, Subscribe and Diagnostics. <a href="guide.html#examples">See runnable examples.</a></p>
+  <section id="how-it-works" class="section-block">
+    <div class="section-heading">
+      <h2>Two contexts. One familiar API.</h2>
+      <p>Choose where the event should travel. Each pump owns its own subscriptions.</p>
+    </div>
+    <div class="context-grid">
+      <article class="context">
+        <span class="context-label">IN-PROCESS</span><h3>LocalPump</h3>
+        <p>Connect components inside a single application. Synchronous handlers run on the publishing thread; typed topics support high-frequency, allocation-conscious delivery without JSON serialization.</p>
+        <div class="mini-route" aria-label="Component to LocalPump to component"><span>Component</span><b>→</b><strong>LocalPump</strong><b>→</b><span>Component</span></div>
+      </article>
+      <article class="context">
+        <span class="context-label">CROSS-PROCESS</span><h3>GlobalPump</h3>
+        <p>Connect separate programs through a standalone routing service using NetMQ. Clients publish named events with optional JSON payloads and subscribe to the events they need.</p>
+        <div class="mini-route" aria-label="Client to GlobalPump service to client"><span>Client</span><b>→</b><strong>GlobalPump</strong><b>→</b><span>Client</span></div>
+      </article>
+    </div>
+    <div class="details-grid">
+      <div><h3>Loose coupling</h3><p>Publish state changes, production events, notifications and data identifiers without knowing every consumer.</p></div>
+      <div><h3>Operational insight</h3><p>Monitor event counters, errors, subscriber registrations and client heartbeats. Global clients can restore subscriptions after a server restart.</p></div>
+      <div><h3>Delivery choices</h3><p>Current source supports durable, buffered and optional streaming publication profiles. Acknowledgment and subscriber delivery are distinct.</p></div>
+    </div>
   </section>
-  <section class="card">
-    <h2 style="margin-top:0">Prototype status</h2>
-    <p>GlobalPump now tracks reported subscriptions and client heartbeats, which publishers can query; its status and subscriber list can be watched through the optional <a href="guide.html#registration">LiveUi integration</a>. Broadcasts remain best effort, and the journal does not replay missed events. See the <a href="guide.html#limits">delivery limits</a> before using EventPump for critical control events.</p>
+
+  <section id="get-started" class="section-block start-grid">
+    <div>
+      <h2>Get started</h2>
+      <p>Install the available package in a .NET project, or build the current source from GitHub. The package and repository may be at different versions; check the package listing and documentation before upgrading.</p>
+      <a href="https://www.nuget.org/packages/EventPump" class="text-link">NuGet package and installation instructions ↗</a>
+      <a href="https://github.com/batpox/EventPump/blob/main/README.md" class="text-link">Build instructions and examples ↗</a>
+      <a href="https://github.com/batpox/EventPump/blob/main/docs/EventPump-2026.md" class="text-link">Architecture and legacy migration guide ↗</a>
+    </div>
+    <div class="code-panel">
+      <div class="code-title">.NET CLI</div>
+      <pre><code>dotnet add package EventPump</code></pre>
+      <div class="code-title">Local publication · current source API</div>
+      <pre><code><span class="syntax-key">using</span> EventPumpCore;
+
+<span class="syntax-key">using var</span> pump = <span class="syntax-key">new</span> LocalPump();
+<span class="syntax-key">using var</span> sub = pump.SubscribeExact(
+    <span class="syntax-string">"Order.Ready"</span>, message =&gt;
+    Console.WriteLine(message.Name));
+
+pump.Publish(<span class="syntax-string">"Order.Ready"</span>);</code></pre>
+    </div>
   </section>
-  <p><strong>Safety and support:</strong> Provided as-is under <a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">Apache 2.0</a>, without guaranteed support or warranty. Not designed or certified for safety-critical control. Keep unauthenticated GlobalPump endpoints on trusted, access-controlled networks. See the <a href="https://github.com/batpox/EventPump/blob/main/SECURITY.md">security and support policy</a>.</p>
+
+  <aside class="usage-note" aria-labelledby="usage-title">
+    <h2 id="usage-title">Use responsibly</h2>
+    <p>EventPump is provided under Apache 2.0, as-is, without warranty or guaranteed support. It is not designed or certified for safety-critical control. GlobalPump has no built-in authentication; keep endpoints on trusted, access-controlled networks. Global broadcasts are best effort and the journal does not replay missed deliveries.</p>
+    <div class="note-links"><a href="https://github.com/batpox/EventPump/blob/main/SECURITY.md">Security and support policy ↗</a><a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">License ↗</a></div>
+  </aside>
 </main>
-<footer>EventPump · <a href="https://github.com/batpox/EventPump">Source</a> · <a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">Apache License 2.0</a></footer>
-<p><a href="https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md">Automatic global discovery: startup, recovery, configuration and deployment</a></p>
+<footer class="site-footer"><div><strong>EventPump</strong><span>Open-source project by Daniel T. Houck</span></div><nav aria-label="Resource links"><a href="https://github.com/batpox/EventPump">GitHub</a><a href="https://www.nuget.org/packages/EventPump">NuGet</a><a href="https://github.com/batpox/EventPump/blob/main/NOTICE.txt">Copyright notice</a></nav></footer>
 </body>
 </html>
-
