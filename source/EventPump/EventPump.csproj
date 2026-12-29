@@ -8,10 +8,11 @@
     <RepositoryUrl>https://github.com/batpox/EventPump</RepositoryUrl>
 
     <PackageId>EventPump</PackageId>
-    <Version>2026.12.07</Version>
+    <Version>2026.12.29</Version>
     <Authors>Daniel T. Houck</Authors>
-    <Description>Local and cross-process event publishing for .NET 10.</Description>
+    <Description>Local and cross-process (public) event publishing for .NET 10.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Title>Local and Global Pub/Sub of Events for .NET 10</Title>
 
   </PropertyGroup>
   <PropertyGroup Condition="'$(EnableRegistryMdns)' == 'true'">
