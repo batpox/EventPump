@@ -31,11 +31,27 @@ internal static class PerformanceChecks
         Check(ReferenceEquals(topic, pump.Topic<int>("OVEN.1")), "Topic was not reused.");
         int calls = 0;
         using var listener = topic.Subscribe(value => Interlocked.Add(ref calls, value));
-        for (int i = 0; i < 2000; i++) topic.Publish(1);
-        var start = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100_000; i++) topic.Publish(1);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
-        Check(bytes == 0 && calls == 102000 && order.Count == 7, $"Typed route allocated {bytes} bytes or misdelivered.");
+        const int warmup = 2_000;
+        const int publications = 100_000;
+        const int rounds = 3;
+        for (int i = 0; i < warmup; i++) topic.Publish(1);
+        Check(calls == warmup, $"Typed warmup delivered {calls} of {warmup} events.");
+
+        // The smoke executable disables tiered compilation to keep JIT transitions
+        // out of this allocation assertion. Production and benchmarks are unchanged.
+        for (int round = 1; round <= rounds; round++)
+        {
+            int before = calls;
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < publications; i++) topic.Publish(1);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+
+            Check(calls - before == publications,
+                $"Typed round {round} delivered {calls - before} of {publications} events.");
+            Check(order.Count == 7, "Typed delivery invoked JSON subscribers.");
+            Check(bytes == 0, $"Typed round {round} allocated {bytes} bytes for {publications} publications.");
+            Console.WriteLine($"Typed round {round}: {publications} publications, {bytes} allocated bytes.");
+        }
         using (topic.Subscribe(_ => throw new IOException("Observer")))
             topic.Publish(1);
         Check(pump.Diagnostics.Errors == 1, "Handler failure lost.");
@@ -44,23 +60,34 @@ internal static class PerformanceChecks
             using var extra = topic.Subscribe(static _ => { });
             topic.Publish(1);
         });
-        Check(calls == 112001, "Subscription churn lost a stable listener.");
+        Check(calls == warmup + rounds * publications + 10_001, "Subscription churn lost a stable listener.");
         pump.Dispose();
         try { topic.Publish(1); }
         catch (ObjectDisposedException) { return; }
         throw new InvalidOperationException("Disposed topic remained live.");
     }
 
+    // The service keeps an append-only writer open with FileShare.Read.
+    // On Windows the reader must also permit that already-open writer.
+    private static string[] ReadJournal(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        var lines = new List<string>();
+        while (reader.ReadLine() is { } line) lines.Add(line);
+        return lines.ToArray();
+    }
+
     internal static async Task Profiles(GlobalPumpClient client, GlobalPumpSettings settings)
     {
-        var before = File.ReadAllLines(settings.JournalPath).Length;
+        var before = ReadJournal(settings.JournalPath).Length;
         bool rejected = false;
         try { await client.PublishAsync("Pose", 1, DeliveryProfile.Streaming); }
         catch (InvalidOperationException ex) when (ex.Message.Contains("disabled")) { rejected = true; }
         Check(rejected, "Default server accepted a transient event.");
         var group = await Task.WhenAll(Enumerable.Range(0, 128)
             .Select(i => client.PublishAsync("Ticket", i, DeliveryProfile.Buffered)));
-        var journal = File.ReadAllLines(settings.JournalPath).Skip(before)
+        var journal = ReadJournal(settings.JournalPath).Skip(before)
             .Select(line => JsonSerializer.Deserialize<EventMessage>(line)!.Id);
         Check(journal.SequenceEqual(group.Select(item => item.Id)), "Buffered order or persistence changed.");
         settings.AllowStreaming = true;
@@ -71,7 +98,7 @@ internal static class PerformanceChecks
         await client.PublishAsync("pose", 12, DeliveryProfile.Streaming);
         Check(await received.Task.WaitAsync(TimeSpan.FromSeconds(5)) == 12, "Transient broadcast missed.");
         Check(client.Diagnostics.Received == start + 1, "Unmatched envelopes reached dispatch.");
-        Check(File.ReadAllLines(settings.JournalPath).Length == before + group.Length, "Transient event reached disk.");
+        Check(ReadJournal(settings.JournalPath).Length == before + group.Length, "Transient event reached disk.");
     }
 
     // Hold the REP reply so overflow and supersession occur deterministically.
