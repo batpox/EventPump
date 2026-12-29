@@ -2,11 +2,13 @@
 
 Architecture, migration, Linux deployment, and language interoperability
 
-Daniel T. Houck | October 7, 2026
+Daniel T. Houck | October 7, 2026 | Revision 2
 
 ## 1. Purpose and design
 
 EventPump lets a publisher announce that something happened without knowing which components will respond. A publisher supplies an event name and optional data; subscribers supply patterns and actions. The pump connects them. This keeps the event contract visible while allowing applications to add, remove, or replace subscribers independently.
+
+The 2013 specification, revision 0.9 for EventPump 1.0.4.3, already supported case-insensitive string names, regular-expression subscriptions, small auxiliary data, multiple servers, and clients on different machines. Those ideas remain central. The major change is how they are implemented and where execution occurs.
 
 The 2026 architecture makes the scope of that connection explicit. A LocalPump is a clearinghouse inside one process. A GlobalPump is a separate service that accepts and distributes events between processes. A GlobalPumpClient connects a .NET application to that service. Local and global clients expose the same Publish and Subscribe operations, but their execution and failure behavior differ.
 
@@ -24,7 +26,48 @@ EventPump-2026 is a breaking architecture/API change relative to the previous Ev
 
 The repository currently describes this implementation as a prototype. This document describes implemented behavior and labels deployment examples and future extensions accordingly; it does not turn a proposed capability into a delivery guarantee.
 
-## 2. The two clearinghouses
+## 2. From the 2013 design to 2026
+
+The original design used a stateful EventPump Server and an EventPumpClient assembly, targeting .NET Framework 2.0. Its default transport was MSMQ private queues. A client identified itself and its server by name and address, with options for alternate names, queue purging, queue deletion, and local queue permissions. The server selected recipient clients and forwarded an event to their queues. Events received by a client entered an internal FIFO and were delivered on timer ticks.
+
+The new design adds a direct in-process path and replaces the global queue arrangement with JSON/ZeroMQ over TCP. A local event needs no installed service or message-queue infrastructure. A global client connects to three configured service endpoints. Its .NET implementation remains packaged as a library, while the wire contract can also be implemented by Python or native-language clients.
+
+### Architecture and execution changes
+
+| Concern | 2013 specification | 2026 implementation |
+| --- | --- | --- |
+| Runtime and deployment | .NET Framework 2.0; Windows/MSMQ installation kits | .NET 10 library and console service; Linux qualification path |
+| Same-process use | Server/client delivery; no separate LocalPump API documented | Explicit synchronous LocalPump with independent subscriptions |
+| Global transport | Default MSMQ; an IClientServer transport abstraction | NetMQ/ZeroMQ sockets; no public pluggable transport interface |
+| Client identity | Named private queue; alternate names avoid collisions | UUID per global client instance; process description for diagnostics |
+| Recipient selection | Server determines each recipient client | Service broadcasts to connected SUB sockets; clients match names |
+| Handler scheduling | Internal FIFO; MillisecondsPerTick and MaxEventsToProcessPerTick | Local publisher thread or global receiver thread; no tick/FIFO tuning API |
+| Data and configuration | Auxiliary string; .config settings; XML information and snapshots | JSON payload contracts, JSON settings, and JSON control replies |
+
+The reason for changing the transport is to remove Windows queue installation and queue-name/permission dependencies from participating applications. A Debian or Ubuntu service and a Python process can exchange the same envelope without Windows MSMQ or the .NET client DLL. This is a change in transport and deployment, not a claim that JSON alone makes any TCP client compatible.
+
+The shared IEventPump API lets application code express publication and subscription consistently. The explicit context prevents a synchronous local notification from being confused with asynchronous cross-process work. The original case-insensitive names and regex subscriptions are retained design decisions, rather than features newly introduced in 2026.
+
+### Monitoring and recovery changes
+
+The old server persisted client and event metadata in EventPumpState.xml and described a complete event dictionary with declarers, subscribers, counts, and last-declared times. It loaded that metadata on restart and pinged known clients. The new journal persists accepted event envelopes; the subscriber registry and counters are in memory. On restart, clients refresh their registrations, but the service does not rebuild the old dictionary or recover registry state from its journal. These are different forms of persistence.
+
+The old [EP].Ping and OnPingReceived/OnStateChange contract is replaced by client-initiated registration heartbeats and diagnostic errors. IsActive in the new registry means recent contact with the control endpoint; it does not establish that a client is receiving broadcasts. The current client has no equivalent public active/inactive state-change event.
+
+### Features that must be planned separately
+
+| Old documented feature | Current status | Migration consequence |
+| --- | --- | --- |
+| Full XML event/client dictionary and RequestInformation | GetSubscribers returns registrations only | Build event catalogs or per-event history separately if required |
+| EventPump Viewer real-time/history graphs and test tools | Optional LiveUi counters/registry; runnable samples | LiveUi is not yet a feature-equivalent replacement for the Viewer |
+| RelayFile and server-to-server relay | No built-in relay | Use an explicit application bridge with loop/duplicate controls |
+| Legacy Insight Event Manager compatibility goal | No compatibility adapter supplied | Keep the old boundary or implement and test a translation adapter |
+| Windows Application Event Log sink | Diagnostic events and console service output | Connect diagnostics to the host's chosen logging system |
+| MSMQ queue lifecycle and ACL options | No queues or matching constructor options | Review network access and journal lifecycle instead |
+
+This redesign trades a richer Windows-specific operational package for a smaller portable core. It does not retain every old facility. Applications that relied on the Viewer, persisted dictionary, relay, or queue behavior need an explicit replacement plan. In particular, an acceptance journal is not a durable subscriber queue, a replay service, or proof of completed work. The 2013 document does not specify enough MSMQ transaction/durability details to justify claiming an old end-to-end delivery guarantee; the 2026 limits are stated directly in section 6.
+
+## 3. The two clearinghouses
 
 | Component | Scope and responsibility | Execution behavior |
 | --- | --- | --- |
@@ -43,7 +86,7 @@ Publish returning does not mean a global handler has run. The service sends its 
 
 Global clients currently subscribe to all transport broadcasts and apply their regular expressions locally. Registry patterns support observation; they do not direct selective server-side routing. Broadcast traffic therefore grows with the complete event stream received by every client, even if a client handles only a few names.
 
-## 3. The event contract
+## 4. The event contract
 
 An EventMessage contains five fields. The global wire format uses these exact property names.
 
@@ -75,7 +118,9 @@ Names should describe application meaning, such as Caster.NewSection or Boiler.L
 
 Use stable identifiers, explicit units, UTC timestamps, and ordinary JSON primitives. Avoid CLR type names, object references, NaN, and language-specific representations. IDs that require exact large-integer precision across languages can be encoded as strings by agreement. Python and .NET regex engines differ; use simple ASCII patterns for shared contracts and verify equivalence.
 
-## 4. Using the .NET API
+The old guidance to keep auxiliary data small still applies: publish a fact and its identifiers, then let consumers retrieve larger data through the owning application. Its roughly 1,000-byte suggestion was guidance, not a current enforced limit. The old several-hundred-events-per-second benchmark on Windows Server 2003 is not a benchmark of this implementation.
+
+## 5. Using the .NET API
 
 These examples are for modern .NET 10, not .NET Framework. The namespace is EventPumpCore; the library project and NuGet package are named EventPump.
 
@@ -121,7 +166,7 @@ Subscribe returns IDisposable, and Publish returns EventMessage. The current API
 
 Local dispatch catches handler failures, reports them through Diagnostics.Error, and continues to later subscriptions. Publish returning is consequently not proof that all local handlers succeeded either. Global callbacks run on a background receiver thread; desktop UI changes need the UI's dispatcher. Serialize or synchronize application state shared with other threads. Long global handlers block that client's subsequent receive processing.
 
-## 5. Delivery, persistence, and failure
+## 6. Delivery, persistence, and failure
 
 | Observation | What it establishes | What it does not establish |
 | --- | --- | --- |
@@ -140,19 +185,49 @@ The service has a single polling loop and flushes every accepted event to disk. 
 
 For required work, an application-level request/result protocol can carry an operation ID and publish a result event, with timeouts and idempotency. That protocol remains best effort unless its state, retry rules, and recovery are durable. A future guaranteed-delivery extension needs an explicit specification for acknowledgment, replay, deduplication, retention, and subscriber progress.
 
-## 6. Migrating an existing application
+## 7. Migrating an existing application
 
 The migration should preserve business meaning while replacing assumptions about implementation. Do not equate a similar event name with compatible calling, threading, serialization, or delivery behavior.
 
-| Migration decision | 2026 contract | Why it matters |
+| 2013 API or option | 2026 replacement | Migration detail |
 | --- | --- | --- |
-| Select event scope | LocalPump or GlobalPumpClient, explicitly | Removes ambiguity about process boundaries and timing |
-| Select an owner | One context per intended subscription group | Prevents accidentally isolated clients or unintended sharing |
-| Replace call sites | Publish(name, payload), Subscribe(regex, action) | Gives both scopes a common interface |
-| Replace exchanged data | Portable JSON contracts | Decouples languages and assembly versions |
-| Review callback execution | Publisher thread locally; receiver thread globally | Avoids UI access and state synchronization errors |
-| Review completion assumptions | Acceptance and handler completion are separate | Prevents false success after lost or failed delivery |
-| Add operational visibility | Diagnostics and subscriber registry | Makes failures and recently connected clients inspectable |
+| EventPumpClient(client/server names and addresses, options) | LocalPump or GlobalPumpClient(EventPumpOptions) | Choose scope; global options specify three endpoints |
+| RaiseSingleEvent(name, parameters) | Publish(name, payload) | Returns an EventMessage; payload is serialized as JSON |
+| Subscribe(exactName) | Subscribe(anchoredRegex, handler) | Use Regex.Escape when constructing an exact-name pattern |
+| SubscribeByPattern(pattern) and OnEventRaised | Subscribe(pattern, handler) | Callback receives EventMessage, including payload and metadata |
+| UnSubscribe / UnSubscribeByPattern | Dispose the returned subscription token | Retain tokens; disposing a pump clears all its subscriptions |
+| RequestInformation / OnInfoReceived | GlobalPumpClient.GetSubscribers() | Synchronous query; registrations only, not the old XML dictionary |
+| OnLogRaised / OnProblem | Diagnostics.Log / Diagnostics.Error | Review error meaning; no identical separation by old event name |
+| OnPingReceived / OnStateChange | Registration heartbeats and errors | No public equivalent state-change event or server ping callback |
+| FIFO count and tick/batch properties | No corresponding tuning API | Add a bounded application work queue if isolation is required |
+| alternateNames, purgeQueueOnStart, deleteQueueOnFinish, localUsergroup | No corresponding queue options | UUID instances, disposable subscriptions, and network access policy |
+
+### Changes that can silently alter behavior
+
+The old FAQ promised one notification per client when an explicit subscription and a regex both matched. In 2026, each Subscribe call creates a registration and each matching registration invokes its handler. Registering the same handler for ^HeatOpen$ and ^Heat can call it twice for one envelope. Repeating Subscribe adds another registration; it is not a harmless refresh. Keep subscription tokens, avoid redundant patterns for the same action, and dispose before replacing. If an adapter requires once-per-event behavior, implement and test that policy explicitly.
+
+The old Subscribe accepted an exact name separately from SubscribeByPattern. The new Subscribe always interprets its first argument as regex. An exact-name adapter should construct "^" + Regex.Escape(name) + "$". This is especially important for dotted names: a plain dot is a regex wildcard. Preserve existing event names during initial migration; adding a Caster prefix is a separate contract change.
+
+The old client buffered messages and processed them on ticks. The new LocalPump runs inline; a global handler runs directly in the receiver loop. Move lengthy work into a bounded application queue when appropriate, with an explicit overflow policy. Do not infer a UI thread from the old timer description or carry its tuning properties into the new API.
+
+### Carrying forward the HeatOpen example
+
+The original example publishes HeatOpen with a heat identifier such as B2344. A structured 2026 contract can retain that event name:
+
+```csharp
+using EventPumpCore;
+
+using IEventPump pump = new GlobalPumpClient();
+using var subscription = pump.Subscribe(@"^HeatOpen$", message =>
+    Console.WriteLine(message.GetPayload<HeatOpened>()?.HeatId));
+
+pump.Publish("HeatOpen", new HeatOpened("B2344"));
+Console.ReadLine(); // Keep the sample alive; startup reception is best effort.
+
+public sealed record HeatOpened(string HeatId);
+```
+
+All participants must adopt the new payload shape. Publishing "B2344" as a .NET string instead produces a JSON string payload, which a receiver reads with GetPayload<string>(); it is not equivalent to the HeatOpened object. An old/new adapter must translate this deliberately and translate the transport as well.
 
 First inventory event names, producers, consumers, payloads, expected ordering, and required responses. Mark each event as a local notification, a shared notification, or required work. State whether lost, duplicated, or delayed processing is acceptable.
 
@@ -164,7 +239,7 @@ Test global startup and restart explicitly: start clients before the service, re
 
 The rationale for accepting this break is a clearer separation between application meaning, process scope, transport, and observation. It enables the same application contract to be used by a desktop component, a Linux service, or a Python analysis process without forcing them into one runtime or one process. Compatibility should be deliberate at the application contract, not assumed at the old binary interface.
 
-## 7. Linux: Debian first, Ubuntu as a second target
+## 8. Linux: Debian first, Ubuntu as a second target
 
 The core library and standalone service are ordinary net10.0 projects with no Windows-specific target framework. This makes Debian and Ubuntu sensible deployment targets, but source portability is not a completed platform qualification. The current CI builds on ubuntu-latest; that alone does not prove end-to-end runtime behavior on Debian or on every CPU architecture.
 
@@ -199,7 +274,7 @@ Start with Debian x64 qualification, then Debian ARM64 if needed, and Ubuntu on 
 
 Do not assume Native AOT compatibility: this project currently uses reflection-based JSON serialization and has not established an AOT publishing path. Regular framework-dependent or self-contained .NET publishing is the initial deployment approach.
 
-## 8. Running as a Linux service
+## 9. Running as a Linux service
 
 The following systemd unit is a proposed deployment example for a self-contained build. Create the eventpump account and directories, install the executable under /opt/eventpump, and ensure /var/lib/eventpump is writable by that account. Configure JournalPath to /var/lib/eventpump/events.jsonl.
 
@@ -233,7 +308,7 @@ The standalone program silently falls back to defaults if its settings path does
 
 The optional LiveUi adapter is separate from the core solution and currently requires a sibling LiveUI repository. LiveUiEnabled in the settings is reserved; setting it to true does not create a monitoring server. Validate the adapter and its host separately from the headless core service.
 
-## 9. Python and native language interoperability
+## 10. Python and native language interoperability
 
 The global service is the interoperability boundary. A non-.NET process does not instantiate LocalPump or link EventPump.dll. It implements the envelope and ZeroMQ socket protocol, normally through a library such as PyZMQ or native libzmq.
 
@@ -264,7 +339,7 @@ Native C/C++ clients on Linux can use libzmq with a JSON library and the same re
 
 REQ sockets alternate send and receive. After a timed-out request, the supplied clients dispose that socket and create a fresh one rather than attempt another send in its unfinished request state. Set finite receive timeouts and deliberate shutdown linger. Treat an intake timeout as unknown acceptance, not certain rejection.
 
-## 10. Registry and embedded devices
+## 11. Registry and embedded devices
 
 Global clients report their full current pattern set and refresh every five seconds. A heartbeat within 15 seconds counts as active. A clean shutdown unregisters; a crashed client remains visible as inactive. Entries are in memory, and the registry does not persist across a service restart.
 
@@ -294,7 +369,7 @@ A Linux-capable Arduino device is a different case: its Linux side may run a com
 
 For sensors and room displays, this split keeps hardware details in the gateway and application meaning in EventPump. Time-critical control and device fail-safe behavior should remain in the responsible controller; a best-effort notification path cannot replace them.
 
-## 11. Diagnostics, validation, and next extensions
+## 12. Diagnostics, validation, and next extensions
 
 Every .NET context exposes Diagnostics with Published, Received, and Errors counters, mutable logging controls, and Log/Error events. Received counts envelopes dispatched to the context, including envelopes that match no handler; it is not a count of successful application actions. Logging can select names by regex and optionally include payloads.
 
@@ -318,7 +393,9 @@ For stronger delivery, first specify the required guarantee. Durable subscriber 
 
 ### Reference material
 
-Implementation: source/EventPump/EventPump.cs, EventPumpOptions.cs, GlobalPump.cs, RemotePump.cs, and SubscriberRegistry.cs; standalone host: source/EventPump.Service/Program.cs; interoperability: examples/python; monitoring: integrations/EventPump.LiveUi. Source baseline: main commit 45d0e6b95b4f0b32eb7fb7e414408c6175552391.
+Historical specification: docs/EventPump.docx, dated May 1, 2013, document revision 0.9 for EventPump 1.0.4.3. Relevant sections: Design Goals; Architecture; Example Usage; EventPump Server / Operation; EventPump Client; Using Event Viewer; Guidelines and Best Practices; Frequently Asked Questions. It remains the historical specification; this document describes the 2026 replacement. Historical document Git blob: f670245549119f9386e52e12cfde016a2da5e9ef.
+
+Implementation: source/EventPump/EventPump.cs, EventPumpOptions.cs, GlobalPump.cs, RemotePump.cs, and SubscriberRegistry.cs; standalone host: source/EventPump.Service/Program.cs; interoperability: examples/python; monitoring: integrations/EventPump.LiveUi. 2026 source baseline: main commit 806ee89ceff8c17e24487dbcccfb745339b81e6e.
 
 Microsoft installation guidance: https://learn.microsoft.com/en-us/dotnet/core/install/linux-debian and https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu-decision. Platform support: https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md.
 
@@ -326,7 +403,32 @@ ZeroMQ socket model: https://zeromq.org/socket-api/; TCP transport: https://api.
 
 EventPump is licensed under Apache License 2.0. Consult LICENSE.txt and THIRD-PARTY-NOTICES.md for the repository and dependency notices.
 
+## 13. Updated frequently asked questions
 
-## Automatic global discovery
+### Will a publisher receive its own event?
 
-GlobalPump advertises its bound endpoints through metalTools and GlobalPumpClient resolves them by service name. The shared local DiscoveryHost starts and recovers automatically; LocalPump remains independent. See [automatic discovery](https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md) for configuration, explicit endpoint mode, deployment, and recovery tests.
+Only if that same context has a matching subscription. For LocalPump, the callback runs within Publish. For GlobalPumpClient, receipt is through the service and remains best effort. A subscription on another LocalPump instance will not receive it automatically.
+
+### Will overlapping subscriptions invoke the same action twice?
+
+They can. Each matching registration invokes its handler. This changes the old FAQ's once-per-client rule. A repeated Subscribe call also creates a new registration. Keep and dispose the returned tokens; heartbeat refreshes happen internally without re-subscribing.
+
+### Do events still need to be predeclared?
+
+No. Both generations use names that can be published and subscribed to without an enum or central declaration. Applications still need agreed payload schemas and name conventions. The current service does not build the old persistent event dictionary automatically.
+
+### Are [EP].Ping and [EP].EventRaised still produced?
+
+No. These old operational events have no current equivalent broadcast contract. Use the registry and Diagnostics for observation. Preserve the old namespace for legacy integration rather than repurpose it ambiguously. Patterns that contain literal brackets must escape them.
+
+### Is the old Viewer replaced by LiveUi?
+
+LiveUi currently covers selected counters, settings, and registrations. The old timeline/history graphs, complete event catalog, and Viewer test tools are not implemented equivalents. The supplied samples can test publication and subscription.
+
+### Can a 2013 MSMQ client connect to GlobalPump?
+
+No. The assemblies, APIs, transport, configuration, and monitoring contracts differ. A migration adapter must translate both application data and transport. Changing the server address or installing the new library does not provide compatibility.
+
+### Can Arduino firmware send JSON directly to port 51250?
+
+An ordinary TCP JSON write is insufficient because that endpoint expects ZeroMQ. Use a compatible client or a gateway. A Debian host can run the .NET or Python side while a microcontroller communicates through a separately specified bridge.

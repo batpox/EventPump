@@ -89,6 +89,7 @@ python examples/python/publish.py Caster.NewSection '{"StrandId":2,"SectionId":4
     </ul>
     <p>Local dispatch is synchronous; global dispatch runs on each client's receiver thread. Avoid blocking handlers, and do not rely on this prototype as a durable queue for critical caster control events.</p>
   </section>
+  <p><strong>Safety and support:</strong> Provided as-is under <a href="https://github.com/batpox/EventPump/blob/main/LICENSE.txt">Apache 2.0</a>, without guaranteed support or warranty. Not designed or certified for safety-critical control. Keep unauthenticated GlobalPump endpoints on trusted, access-controlled networks. See the <a href="https://github.com/batpox/EventPump/blob/main/SECURITY.md">security and support policy</a>.</p>
 </main>
 <footer><a href="./">← EventPump overview</a> · <a href="https://github.com/batpox/EventPump">Repository</a></footer>
 <p><a href="https://github.com/batpox/EventPump/blob/main/docs/automatic-discovery.md">Automatic global discovery: startup, recovery, configuration and deployment</a></p>
