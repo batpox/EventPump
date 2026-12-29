@@ -20,8 +20,23 @@ using var subscription = pump.Subscribe(
     @"^Caster\.New.*$",
     message => Console.WriteLine($"Received {message.Name}: {message.PayloadJson}"));
 
+using var recovery = pump.OnServerStart(instanceId =>
+    Console.WriteLine($"Server instance {instanceId}: subscriptions restored; refresh state if needed."));
+
 Console.WriteLine("Press Enter to publish, then Enter again to exit.");
 Console.ReadLine();
 
-pump.Publish("Caster.NewSection", new { StrandId = 1, SectionId = 42 });
+try
+{
+    pump.Publish("Caster.NewSection", new { StrandId = 1, SectionId = 42 });
+}
+catch (TimeoutException error)
+{
+    Console.Error.WriteLine($"{error.Message} Do not blindly retry this operation.");
+}
+catch (InvalidOperationException error)
+{
+    Console.Error.WriteLine($"Publication rejected: {error.Message}");
+}
 Console.ReadLine();
+

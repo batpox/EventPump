@@ -1,6 +1,11 @@
 namespace EventPumpCore;
 
 /// <summary>Describes the complete subscription set reported by one client.</summary>
+/// <param name="ClientId">Identifies this client instance.</param>
+/// <param name="Process">Identifies the registered client process.</param>
+/// <param name="Patterns">Contains the client's complete reported subscription pattern set.</param>
+/// <param name="LastSeenUtc">Records the latest registration or heartbeat time in UTC.</param>
+/// <param name="IsActive">Indicates whether the latest heartbeat falls within the registry's active window.</param>
 public sealed record SubscriberRegistration(
     Guid ClientId,
     string Process,
@@ -42,6 +47,7 @@ public sealed class SubscriberRegistry
         }
     }
 
+    /// <summary>Returns a process-sorted snapshot of registered clients with current heartbeat activity.</summary>
     public IReadOnlyList<SubscriberRegistration> GetRegistrations()
     {
         lock (gate)
@@ -104,4 +110,10 @@ internal sealed record SubscriberControlRequest(
     string Process,
     string[] Patterns,
     bool Unregister = false,
-    bool List = false);
+    bool List = false,
+    bool IncludeServerInstance = false);
+
+/// <summary>Confirms registration and identifies the currently running server instance.</summary>
+internal sealed record SubscriberControlReply(Guid ClientId, Guid ServerInstanceId);
+
+

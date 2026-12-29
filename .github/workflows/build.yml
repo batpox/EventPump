@@ -7,11 +7,22 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet build EventPump.sln --configuration Release
+      - run: dotnet build EventPump.sln --configuration Release -m:1
+      - run: dotnet pack source/EventPump/EventPump.csproj --configuration Release --no-build --output artifacts/packages
+      - run: python3 tools/verify_api_docs.py
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: EventPump-NuGet
+          path: artifacts/packages/*.nupkg
       - run: dotnet run --project tests/EventPump.Smoke --configuration Release
+      - run: dotnet run --project tests/EventPump.DiscoverySmoke --configuration Release

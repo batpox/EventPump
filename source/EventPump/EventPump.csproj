@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -8,17 +8,37 @@
     <RepositoryUrl>https://github.com/batpox/EventPump</RepositoryUrl>
 
     <PackageId>EventPump</PackageId>
-    <Version>26.9.27</Version>
+    <Version>2026.12.07</Version>
     <Authors>Daniel T. Houck</Authors>
     <Description>Local and cross-process event publishing for .NET 10.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
 
   </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableRegistryMdns)' == 'true'">
+    <DefineConstants>$(DefineConstants);EVENTPUMP_REGISTRY_MDNS</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="NetMQ" Version="4.0.4.3" />
+    <PackageReference Include="metalTools.LoggerLite" Version="26.10.11.1" />
+    <PackageReference Include="metalTools.ServiceDiscovery.Hosting" Version="26.10.11.1" />
+    <PackageReference Include="metalTools.DiscoveryHost" Version="26.10.11.1" />
+    <PackageReference Include="metalTools.PortDiscovery" Version="26.10.11.1" />
+    <PackageReference Include="metalTools.ServiceDiscovery.Mdns" Version="26.10.11.1" Condition="'$(EnableRegistryMdns)' == 'true'" />
+    <PackageReference Include="NetMQ" Version="4.0.4.4" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <!-- Keep deployment assets supplied by the shared dependency out of this package. -->
+  <Target Name="ExcludeDiscoveryHostDeploymentFilesFromPackage" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <Content Update="@(Content)" Condition="$([System.String]::Copy('%(Content.Link)').StartsWith('discovery/'))" Pack="false" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <!-- This legacy routing draft references types that are not part of the current EventPump API. -->
+    <Compile Remove="Configuration.cs" />
+  </ItemGroup>
 </Project>
+

@@ -6,6 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EventPump" Version="2026.9.27" />
+    <ProjectReference Include="../../source/EventPump/EventPump.csproj" />
   </ItemGroup>
 </Project>

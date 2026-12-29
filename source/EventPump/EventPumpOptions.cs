@@ -1,16 +1,28 @@
 using System.Text.RegularExpressions;
+using System.Text.Json.Serialization;
+using metalTools.LoggerLite;
 
 namespace EventPumpCore;
 
 /// <summary>Configures the endpoints and diagnostics for one GlobalPumpClient.</summary>
 public sealed class EventPumpOptions
 {
+    /// <summary>Skip unmatched broadcasts before envelope construction when only literal routes are active.</summary>
+    public bool FilterUnmatchedBroadcasts { get; set; }
+    /// <summary>Maximum pending publications outside the in-flight batch.</summary>
+    public int PublishCapacity { get; set; } = 1024;
+    /// <summary>Maximum adjacent buffered or streaming events per exchange, from 1 through 256.</summary>
+    public int BatchSize { get; set; } = 64;
+    /// <summary>Queue and exchange budget checked before send and receive.</summary>
+    public TimeSpan PublishTimeout { get; set; } = TimeSpan.FromSeconds(5);
     /// <summary>Sets the GlobalPump endpoint used to publish events and receive acknowledgments.</summary>
     public string PublishEndpoint { get; set; } = "tcp://127.0.0.1:51250";
     /// <summary>Sets the GlobalPump endpoint used to receive broadcasts.</summary>
     public string SubscribeEndpoint { get; set; } = "tcp://127.0.0.1:51251";
     /// <summary>Sets the GlobalPump endpoint used for registration and subscriber queries.</summary>
     public string ControlEndpoint { get; set; } = "tcp://127.0.0.1:51252";
+    /// <summary>Configures global endpoint discovery and automatic local registry recovery.</summary>
+    public EventPumpDiscoveryOptions Discovery { get; set; } = new();
     /// <summary>Configures diagnostic event logging for this client.</summary>
     public EventPumpLoggingOptions Logging { get; set; } = new();
 }
@@ -24,9 +36,17 @@ public sealed class EventPumpLoggingOptions
     public string EventPattern { get; set; } = ".*";
     /// <summary>Includes JSON payloads in diagnostic log entries.</summary>
     public bool IncludePayload { get; set; }
+    /// <summary>Routes diagnostics to a caller-owned LoggerLite logger without initializing a process-wide logger.</summary>
+    [JsonIgnore]
+    public ILoggerLite? Sink { get; set; }
 }
 
 /// <summary>Captures a published event and its optional JSON payload.</summary>
+/// <param name="Id">Identifies this event envelope.</param>
+/// <param name="Timestamp">Records the publisher's UTC event creation time.</param>
+/// <param name="Name">Names the event for case-insensitive regex matching.</param>
+/// <param name="PayloadJson">Contains the serialized JSON payload, or null when no payload was supplied.</param>
+/// <param name="Publisher">Identifies the publishing process.</param>
 public sealed record EventMessage(
     Guid Id,
     DateTimeOffset Timestamp,
@@ -42,6 +62,9 @@ public sealed record EventMessage(
 }
 
 /// <summary>Reports an asynchronous delivery or transport error to the host.</summary>
+/// <param name="Timestamp">Records the UTC time the failure was reported.</param>
+/// <param name="Operation">Names the operation that failed.</param>
+/// <param name="Message">Contains the exception message reported by the failed operation.</param>
 public sealed record EventPumpError(DateTimeOffset Timestamp, string Operation, string Message);
 
 /// <summary>Exposes mutable diagnostics settings for a LiveUi adapter.</summary>
@@ -52,6 +75,7 @@ public sealed class EventPumpDiagnostics
     private long received;
     private long errors;
 
+    /// <summary>Creates diagnostic counters and logging controls using the supplied initial settings.</summary>
     public EventPumpDiagnostics(EventPumpLoggingOptions initial)
     {
         logging = initial;
@@ -85,35 +109,63 @@ public sealed class EventPumpDiagnostics
         set => Update(options => options.IncludePayload = value);
     }
 
+    /// <summary>Raises a formatted diagnostic entry for each logged event.</summary>
     public event Action<string>? Log;
+    /// <summary>Reports transport, handler, and logging failures without interrupting delivery.</summary>
     public event Action<EventPumpError>? Error;
 
+    internal void CountTypedDelivery()
+    {
+        Interlocked.Increment(ref published);
+        Interlocked.Increment(ref received);
+    }
+
+    /// <summary>Increments the published counter and logs the event when logging is enabled.</summary>
     public void PublishedEvent(EventMessage message)
     {
         Interlocked.Increment(ref published);
         Write(message);
     }
 
+    /// <summary>Increments the received counter and logs the event when logging is enabled.</summary>
     public void ReceivedEvent(EventMessage message)
     {
         Interlocked.Increment(ref received);
         Write(message);
     }
 
-    public void Failed(string operation, Exception exception)
+    /// <summary>Increments the error counter and reports the failed operation to error subscribers.</summary>
+    public void Failed(string operation, Exception exception) => ReportError(operation, exception, true);
+
+    internal void Status(string message)
+    {
+        var line = $"{DateTimeOffset.UtcNow:O} {message}";
+        WriteSink(line, "EventPump.Status");
+    }
+
+    private void ReportError(string operation, Exception exception, bool writeSink)
     {
         Interlocked.Increment(ref errors);
+        var error = new EventPumpError(DateTimeOffset.UtcNow, operation, exception.Message);
+        if (writeSink)
+            WriteSink($"{error.Timestamp:O} {error.Operation}: {error.Message}", "EventPump.Error");
 
-        try
+        foreach (Action<EventPumpError> observer in Error?.GetInvocationList() ?? Array.Empty<Delegate>())
         {
-            Error?.Invoke(new EventPumpError(
-                DateTimeOffset.UtcNow,
-                operation,
-                exception.Message));
+            try { observer(error); }
+            catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
+            {
+                // Observers are independent of delivery and of each other.
+            }
         }
-        catch
+    }
+
+    private void WriteSink(string line, string category)
+    {
+        try { Volatile.Read(ref logging).Sink?.Log(line, category); }
+        catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
         {
-            // Diagnostics must not stop delivery.
+            ReportError("LoggerLite", ex, false);
         }
     }
 
@@ -143,9 +195,17 @@ public sealed class EventPumpDiagnostics
                 line += $" {message.PayloadJson}";
             }
 
-            Log?.Invoke(line);
+            WriteSink(line, "EventPump.Event");
+            foreach (Action<string> observer in Log?.GetInvocationList() ?? Array.Empty<Delegate>())
+            {
+                try { observer(line); }
+                catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
+                {
+                    Failed("Logging", ex);
+                }
+            }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ExceptionPolicy.IsRecoverable(ex))
         {
             Failed("Logging", ex);
         }
@@ -158,7 +218,8 @@ public sealed class EventPumpDiagnostics
         {
             Enabled = current.Enabled,
             EventPattern = current.EventPattern,
-            IncludePayload = current.IncludePayload
+            IncludePayload = current.IncludePayload,
+            Sink = current.Sink
         };
 
         change(next);
@@ -176,3 +237,6 @@ public sealed class EventPumpDiagnostics
         Volatile.Write(ref logging, next);
     }
 }
+
+
+

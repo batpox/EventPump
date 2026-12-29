@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LiveUiSourcePath Condition="'$(LiveUiSourcePath)' == ''">../../../LiveUI</LiveUiSourcePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../source/EventPump/EventPump.csproj" />
+    <ProjectReference Include="$(LiveUiSourcePath)/source/LiveUi.Server/LiveUi.Server.csproj" />
+    <ProjectReference Include="$(LiveUiSourcePath)/source/LiveUi.Core/LiveUi.Core.csproj" />
+    <Compile Include="../Shared/CasterEvents.cs" Link="CasterEvents.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="metalTools.StateMachine" Version="26.10.11.1" />
+  </ItemGroup>
+</Project>
