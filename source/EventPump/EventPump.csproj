@@ -23,7 +23,7 @@
     <PackageReference Include="metalTools.DiscoveryHost" Version="26.10.11.1" />
     <PackageReference Include="metalTools.PortDiscovery" Version="26.10.11.1" />
     <PackageReference Include="metalTools.ServiceDiscovery.Mdns" Version="26.10.11.1" Condition="'$(EnableRegistryMdns)' == 'true'" />
-    <PackageReference Include="NetMQ" Version="4.0.4.4" />
+    <PackageReference Include="NetMQ" Version="4.0.4.5" />
     <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>
